@@ -1,14 +1,15 @@
 <script lang="ts">
   import SpriteIcon from './SpriteIcon.svelte';
-  import { roleLabel } from '../lib/roleLabel.ts';
+  import CoachRoster from './CoachRoster.svelte';
+  import CoachPickOdds from './CoachPickOdds.svelte';
   import type { Snippet } from 'svelte';
   import type { DraftLens } from '../../shared/types.ts';
-  import { rolesOf } from '../../shared/scoring.ts';
   import { store } from '../lib/state.svelte.ts';
 
   let { board, tabs }: {board: boolean; tabs: Snippet} = $props();
 
   let nowMs = $state(Date.now());
+  let openForecasts = $state<Record<string, boolean>>({});
   let scoutingGrid: HTMLDivElement | undefined = $state();
 
   function jumpToOnClock() {
@@ -94,14 +95,6 @@
     return coaches.map((coach, index) => {
       const ids = rosters[coach.id] || [];
       const left = store.pointCap - store.spentFor(coach.id);
-      const roles = [
-        ...new Set(
-          ids.flatMap(id => {
-            const r = store.dataById.get(id);
-            return r ? rolesOf(r) : [];
-          })
-        ),
-      ];
       const last = ids.length ? store.dataById.get(ids[ids.length - 1]) ?? null : null;
       const next = order.find(
         (x, orderIdx) => x.coachIndex === index && orderIdx >= picks.length
@@ -112,7 +105,6 @@
         ids,
         left,
         budgetStatus: store.budgetStatusFor(coach.id),
-        roles,
         last,
         next,
         isYou: index === store.draftState.userIndex,
@@ -269,7 +261,7 @@
         </dl>
         <div class="scout-last">
           {#if card.last}
-            <SpriteIcon row={card.last} lazy />
+            <SpriteIcon row={card.last} compact lazy />
             <div><span>Latest pick</span><strong>{card.last.n}</strong></div>
           {:else}
             <span>No picks yet</span>
@@ -278,16 +270,13 @@
         {#if card.ids.length}
           <details class="scout-detail">
             <summary aria-label={'Roster and roles for ' + card.coach.name}>Roster &amp; roles</summary>
-            <ul class="scout-roster" aria-label="Roster">
-              {#each card.ids as id (id)}<li>{store.dataById.get(id)?.n || id}</li>{/each}
-            </ul>
-            {#if card.roles.length}
-              <ul class="scout-roles" aria-label="Roles">
-                {#each card.roles as role (role)}<li class="tag">{roleLabel(role)}</li>{/each}
-              </ul>
-            {:else}
-              <div class="muted scout-no-roles">No role data</div>
-            {/if}
+            <CoachRoster ids={card.ids} />
+          </details>
+        {/if}
+        {#if card.next}
+          <details class="scout-detail scout-odds" bind:open={openForecasts[card.coach.id]}>
+            <summary aria-label={'Next pick outlook for ' + card.coach.name}>Next pick odds</summary>
+            {#if openForecasts[card.coach.id]}<CoachPickOdds coachId={card.coach.id} />{/if}
           </details>
         {/if}
       </article>

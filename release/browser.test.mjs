@@ -246,13 +246,71 @@ try {
     if (process.env.VGC_POLISH_SCREENSHOTS) {
       await page.locator('#scoutingSection').screenshot({ path: path.join(process.env.VGC_POLISH_SCREENSHOTS, 'ctcl-live-' + width + '.png') });
     }
-    await active.locator('summary').click();
-    assert.equal(await active.getByRole('list', { name: 'Roster' }).getByRole('listitem').first().innerText(), 'Raichu-Mega-Y');
-    assert.ok(await active.getByRole('list', { name: 'Roles', exact: true }).getByRole('listitem').count());
+
+    await active.locator('.scout-detail').filter({ hasText: 'Roster & roles' }).locator('summary').first().click();
+    assert.match(await active.getByRole('list', { name: 'Roster', exact: true }).innerText(), /Raichu-Mega-Y/);
+    const latest = active.locator('.scout-last img').first();
+    assert.ok(await latest.evaluate(async (img) => {
+      await img.decode();
+      const box = img.parentElement.getBoundingClientRect(), art = img.getBoundingClientRect();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0);
+      const data = ctx.getImageData(0,0,canvas.width,canvas.height).data;
+      let lo=canvas.width,hi=0,top=canvas.height,bottom=0;
+      for(let y=0;y<canvas.height;y++) for(let x=0;x<canvas.width;x++) if(data[(y*canvas.width+x)*4+3]>=24) {
+        lo=Math.min(lo,x);hi=Math.max(hi,x+1);top=Math.min(top,y);bottom=Math.max(bottom,y+1);
+      }
+      return Math.abs(art.left+art.width*(lo+hi)/(2*canvas.width)-(box.left+box.width/2))<1 &&
+        Math.abs(art.top+art.height*(top+bottom)/(2*canvas.height)-(box.top+box.height/2))<1;
+    }), 'Visible Pokémon pixels are centered inside their box');
+    await active.locator('.scout-odds > summary').click();
+    const top = active.getByRole('list', {name:'Most likely next picks'});
+    await top.waitFor();
+    assert.equal(await top.getByRole('listitem').count(),3);
+    assert.match(await active.innerText(), /Model estimates, not coach history/);
+    if (width === 2048) {
+      const incin = grid.locator('[data-coach="coach-1"]');
+      await incin.locator('.scout-detail').filter({ hasText: 'Roster & roles' }).locator('summary').first().click();
+      const incinRoster = incin.getByRole('list', {name:'Roster', exact:true});
+      assert.equal(await incinRoster.locator('img').count(),1);
+      assert.match(await incinRoster.getByRole('list', {name:'Strong observed roles for Incineroar'}).innerText(), /Fake Out/);
+      const other = incinRoster.getByRole('button', {name:'More roles for Incineroar'});
+      assert.equal(await other.getAttribute('aria-expanded'),'false');
+      assert.equal(await incinRoster.getByRole('list', {name:'Less supported roles for Incineroar'}).count(),0);
+      await other.click();
+      assert.match(await incinRoster.getByRole('list', {name:'Less supported roles for Incineroar'}).innerText(), /\d+\/\d+|Capability only/);
+      await incin.locator('.scout-odds > summary').click();
+      await incin.getByRole('list', {name:'Most likely next picks'}).waitFor();
+      await incin.getByText('How these odds work',{exact:true}).click();
+      assert.match(await incin.locator('.pick-outlook').innerText(), /intervening picks/);
+    }
+
     const didPick = await page.evaluate(() => { window.selectMon('Garchomp'); return window.recordPick(); });
     assert.equal(didPick, true);
     assert.match(await active.innerText(), /Coach 7\b/);
     assert.match(await page.locator('#currentPick').innerText(), /Pick 10 of 80/);
+    if (width === 390) {
+      await page.evaluate(() => {
+        const draft = window.defaultState();
+        const coaches = [{id:'full',name:'Ten-Pick Coach'},{id:'next',name:'Next Coach'}];
+        const ids = ['Garchomp','Incineroar','Rillaboom','Pelipper','Gengar','Arcanine','Umbreon','Altaria','Ampharos','Abomasnow'];
+        window.state = {...draft,mode:'live',coaches,picks:ids.map((id,i)=>{
+          const row=window.DATA_BY_ID.get(id);
+          return {round:i+1,coachId:'full',pokemonId:id,species:row.s,cost:row.c};
+        })};
+      });
+      const full=grid.locator('[data-coach="full"]');
+      await full.locator('.scout-detail').filter({hasText:'Roster & roles'}).locator('summary').first().click();
+      const list=full.getByRole('list',{name:'Roster',exact:true});
+      assert.equal(await list.locator('li.roster-member').count(),10);
+      assert.equal(await list.locator('img').count(),10);
+      assert.equal(await list.locator('.more-trigger[aria-expanded=true]').count(),0);
+      assert.ok(await full.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      if (process.env.VGC_POLISH_SCREENSHOTS)
+        await full.screenshot({path:path.join(process.env.VGC_POLISH_SCREENSHOTS,'ctcl-ten-roster-390.png')});
+    }
+
     await page.close();
   }
 

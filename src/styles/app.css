@@ -1379,21 +1379,17 @@ summary {
   gap: .35rem;
   margin-top: .32rem;
 }
-.scout-last .mon-sprite { width: 2rem; height: 2rem; flex: 0 0 2rem; }
+.scout-last { --scout-icon-size: 2rem; }
 .scout-last strong { display: block; color: var(--text); font-size: var(--fs-sm); }
 .scout-detail { margin-top: .3rem; border-top: 1px solid var(--line); }
 .scout-detail summary { padding-block: .38rem .1rem; color: var(--accent2); cursor: pointer; font-size: var(--fs-sm); }
-.scout-roster, .scout-roles { margin: .35rem 0 0; padding: 0; list-style: none; font-size: var(--fs-xs); }
-.scout-roster li + li { margin-top: .2em; }
-.scout-roles { display: flex; flex-wrap: wrap; gap: 3px; }
-.scout-roles .tag { white-space: normal; max-width: 100%; }
-.scout-no-roles { font-size: var(--fs-xs); margin-top: .3rem; }
+.scout-odds summary { color: var(--muted); }
 .scout-jump { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 @container scout (max-width: 42rem) {
   .scouting-grid {
     grid-template-columns: none;
     grid-auto-flow: column;
-    grid-auto-columns: min(78cqi, 13rem);
+    grid-auto-columns: min(78cqi, 15rem);
     overflow-x: auto;
     overscroll-behavior-inline: contain;
     scroll-snap-type: x proximity;
