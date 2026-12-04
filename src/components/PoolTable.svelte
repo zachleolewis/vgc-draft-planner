@@ -1,6 +1,7 @@
 <script lang="ts">
   import WatchControl from './WatchControl.svelte';
   import { roleLabel } from '../lib/roleLabel.ts';
+  import { nationalDexNumber } from '../lib/nationalDex.ts';
   import { SvelteMap } from 'svelte/reactivity';
   import type { FilterState } from '../../shared/types.ts';
   import {
@@ -582,6 +583,7 @@
   </div>
 
   {#each pagedRows as r (r.id)}
+    {@const dex = nationalDexNumber(r.s)}
     {@const isTaken = takenSet.has(r.id)}
     {@const isLegal = legal(r)}
     {@const isPending = mdPending(r)}
@@ -613,7 +615,7 @@
       <div class="mon-identity" role="cell">
         <div class="mon-name">{r.n}</div>
         <div class="mon-code">
-          #{r.row ?? '—'} · {r.s}
+          {#if dex}<span class="national-dex" title="National Pokédex number">#{dex}</span> · {/if}{r.s}
           {#if isTaken}
             <span class="tag bad">Taken</span>
           {:else if !isLegal && !isPending}

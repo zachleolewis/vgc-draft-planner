@@ -85,6 +85,15 @@ try {
     await page.goto(origin + base);
     const boardRow = page.locator('#board [data-select="Garchomp"]').first();
     await boardRow.waitFor();
+    assert.equal(await boardRow.locator('.national-dex').innerText(), '#445');
+    const search = page.locator('#search');
+    await search.fill('Raichu');
+    for (const id of ['Raichu','Raichu-Mega-X','Raichu-Mega-Y']) {
+      const number = page.locator('#board [data-select="' + id + '"] .national-dex');
+      await number.waitFor();
+      assert.equal(await number.innerText(), '#26');
+    }
+    await search.fill('');
     const boardSprite = boardRow.locator('img').first();
     assert.match(await boardSprite.getAttribute('src'), /assets\/sprites\/pokemon\/garchomp\.png$/);
     assert.ok(await boardSprite.evaluate(async (img) => { await img.decode(); return img.naturalWidth > 0; }));
@@ -279,6 +288,8 @@ try {
     await top.waitFor();
     assert.equal(await top.getByRole('listitem').count(),3);
     assert.match(await active.innerText(), /Model estimates, not coach history/);
+    await active.getByText('How these odds work', {exact:true}).click();
+    assert.match(await active.innerText(), /remaining points can buy/);
     if (width === 2048) {
       const incin = grid.locator('[data-coach="coach-1"]');
       await incin.locator('.scout-detail').filter({ hasText: 'Roster & roles' }).locator('summary').first().click();

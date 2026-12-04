@@ -1,4 +1,6 @@
 
+import { prepareBudgetFrontier } from './pickBudget.ts';
+
 export type PickCandidate = {
   id: string;
   name: string;
@@ -13,6 +15,7 @@ export interface PickCoach {
   remainingPoints: number | null;
   remainingSlots: number;
   roster: string[];
+  rosterSpecies?: string[];
 }
 
 export interface PickOddsInput {
@@ -31,7 +34,9 @@ const strategies = [
 
 export const MAX_INTERVENING_PICKS = 16;
 type CoachState = PickCoach & { covered: Set<string> };
-type Choice = { row: PickCandidate; fit: number; scarce: number; cost: number };
+type Choice = { row: PickCandidate; fit: number; scarce: number; cost: number; opportunity: number; reservePressure: number };
+export type PickModel = 'ratio' | 'reserve' | 'frontier' | 'blend';
+type PickOptions = { model?: PickModel; limit?: number };
 type RankedPick = { id: string; name: string; probability: number; min: number; max: number };
 type Outlook = { picks: RankedPick[]; reason: string; intervening: number; trials: number; completed: number };
 
@@ -56,32 +61,46 @@ function feasible(pool: PickCandidate[], taken: Set<string>, coach: CoachState) 
   const cheapest = prices.slice(0, slotsAfter);
   const reserve = cheapest.reduce((sum, [, price]) => sum + price, 0);
   const reserved = new Map(cheapest);
-  return all.filter(row => {
+  const feasibleRows: {row: PickCandidate; slack: number}[] = [];
+  for (const row of all) {
     const ownReserve = reserved.get(row.species);
     const needed = ownReserve === undefined ? reserve : reserve - ownReserve + prices[slotsAfter][1];
-    return remaining - row.points >= needed;
-  });
+    const slack = remaining - row.points - needed;
+    if (slack >= 0) feasibleRows.push({ row, slack });
+  }
+  return feasibleRows;
 }
 
-function features(candidates: PickCandidate[], coach: CoachState): Choice[] {
+function features(
+  candidates: ReturnType<typeof feasible>, coach: CoachState, opportunity: (row: PickCandidate) => number,
+): Choice[] {
   const alternatives = new Map<string, Set<string>>();
-  for (const row of candidates) for (const {role} of row.roles) {
+  for (const {row} of candidates) for (const {role} of row.roles) {
     if (!alternatives.has(role)) alternatives.set(role, new Set());
     alternatives.get(role)!.add(row.species);
   }
   const allowance = (coach.remainingPoints ?? 0) / coach.remainingSlots;
-  return candidates.map(row => {
+  return candidates.map(({row, slack}) => {
     const opens = row.roles.filter(({role}) => !coach.covered.has(role));
     const best = [...opens].sort((a,b) => b.share-a.share).slice(0, 2);
     const fit = (best[0]?.share ?? 0) * .7 + (best[1]?.share ?? 0) * .3;
     const scarce = Math.max(0, ...best.map(({role,share}) => share / (1 + ((alternatives.get(role)?.size ?? 1) - 1)/6)));
-    return { row, fit, scarce, cost: coach.remainingSlots === 1 ? 0 : Math.min(2, row.points / Math.max(1, allowance)) };
+    const later = coach.remainingSlots > 1;
+    return { row, fit, scarce, opportunity: opportunity(row),
+      cost: later ? Math.min(2, row.points / Math.max(1, allowance)) : 0,
+      reservePressure: later ? 1 / (1 + slack / (coach.remainingSlots - 1)) : 0 };
+
   });
 }
 
-function distribution(choices: Choice[], strategy: typeof strategies[number]): number[] {
-  const utilities = choices.map(({row,fit,scarce,cost}) =>
-    (strategy.strength * row.strength + strategy.fit * fit + strategy.scarce * scarce - strategy.cost * cost) / strategy.temperature);
+function distribution(choices: Choice[], strategy: typeof strategies[number], model: PickModel): number[] {
+  const utilities = choices.map(({row,fit,scarce,cost,opportunity,reservePressure}) => {
+    const budget = model === 'ratio' ? strategy.cost * cost
+      : model === 'reserve' ? .45 * strategy.cost * cost + .35 * strategy.strength * reservePressure
+      : model === 'frontier' ? .75 * strategy.strength * opportunity
+      : .35 * strategy.cost * cost + .50 * strategy.strength * opportunity;
+    return (strategy.strength * row.strength + strategy.fit * fit + strategy.scarce * scarce - budget) / strategy.temperature;
+  });
   const high = Math.max(...utilities);
   const weights = utilities.map(u => Math.exp(u-high));
   const sum = weights.reduce((total,w) => total + w,0);
@@ -96,7 +115,7 @@ function draw(weights: number[], u: number): number {
   return weights.length-1;
 }
 
-export function nextPickOdds(input: PickOddsInput): Outlook {
+export function nextPickOdds(input: PickOddsInput, { model = 'blend', limit = 3 }: PickOptions = {}): Outlook {
   const intervening = input.turns.indexOf(input.target);
   const empty = (reason: string, trials = 0, completed = 0): Outlook =>
     ({ picks: [], reason, intervening, trials, completed });
@@ -110,8 +129,11 @@ export function nextPickOdds(input: PickOddsInput): Outlook {
 
   const pool = [...input.pool].filter(row => Number.isFinite(row.points) && row.points > 0 && Number.isFinite(row.strength))
     .sort((a,b) => a.id.localeCompare(b.id));
-  const rowById = new Map(pool.map(row=>[row.id,row]));
-  const taken = new Set(input.coaches.flatMap(coach=>coach.roster.map(id => rowById.get(id)?.species ?? id)));
+  const rowById = new Map(input.pool.map(row=>[row.id,row]));
+  const taken = new Set(input.coaches.flatMap(coach=>coach.rosterSpecies ?? coach.roster.map(id => rowById.get(id)?.species ?? id)));
+  const usesFrontier = model === 'frontier' || model === 'blend';
+  const frontier = usesFrontier && ordered.some(id => coaches.get(id)!.remainingSlots > 1)
+    ? prepareBudgetFrontier(pool) : null;
   const base = new Map(input.coaches.filter(coach => relevant.has(coach.id)).map(coach=>[coach.id,{
     ...coach,
     covered: new Set(coach.roster.flatMap(id=>rowById.get(id)?.roles.map(r=>r.role) ?? [])),
@@ -128,12 +150,14 @@ export function nextPickOdds(input: PickOddsInput): Outlook {
     for (let step=0; step<ordered.length; step++) {
       const id=ordered[step];
       const coach=state.get(id)!;
-      const choices=features(feasible(pool,simulation,coach),coach);
-      if (!choices.length) break;
+      const feasibleRows = feasible(pool,simulation,coach);
+      if (!feasibleRows.length) break;
+      const opportunity = frontier?.(simulation, coach.remainingPoints!, coach.remainingSlots - 1) ?? (() => 0);
+      const choices = features(feasibleRows, coach, opportunity);
       if (step === intervening) {
         completed++;
         for (const [i,strategy] of strategies.entries()) {
-          const probabilities = distribution(choices,strategy);
+          const probabilities = distribution(choices,strategy,model);
           for (const [j, {row}] of choices.entries()) {
             const bucket=totals.get(row.id) ?? Array<number>(strategies.length).fill(0);
             bucket[i]+=probabilities[j];
@@ -142,7 +166,7 @@ export function nextPickOdds(input: PickOddsInput): Outlook {
         }
         break;
       }
-      const {row} = choices[draw(distribution(choices,policy.get(id)!),rand())];
+      const {row} = choices[draw(distribution(choices,policy.get(id)!,model),rand())];
       simulation.add(row.species);
       coach.remainingPoints = coach.remainingPoints! - row.points;
       coach.remainingSlots--;
@@ -155,6 +179,6 @@ export function nextPickOdds(input: PickOddsInput): Outlook {
     const weights=values.map(value=>value/completed);
     return {id,name:rowById.get(id)!.name,probability:weights.reduce((a,b)=>a+b,0)/weights.length,
       min:Math.min(...weights),max:Math.max(...weights)};
-  }).sort((a,b)=>b.probability-a.probability || a.id.localeCompare(b.id)).slice(0,3);
+  }).sort((a,b)=>b.probability-a.probability || a.id.localeCompare(b.id)).slice(0,limit);
   return {picks,reason:'',intervening,trials,completed};
 }

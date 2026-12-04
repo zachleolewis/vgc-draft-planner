@@ -1,8 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { legal } from '../../shared/scoring.ts';
   import OddsWorker from '../lib/pickOdds.worker.ts?worker&inline';
-  import { coachRoles } from '../lib/coachRoles.ts';
+  import { pickEvidence } from '../lib/pickEvidence.ts';
   import type { PickOddsInput, nextPickOdds } from '../lib/pickOdds.ts';
   import { store } from '../lib/state.svelte.ts';
   import SpriteIcon from './SpriteIcon.svelte';
@@ -12,6 +11,7 @@
   let result = $state.raw<ReturnType<typeof nextPickOdds> | null>(null);
   let error = $state('');
   let requestId = 0;
+  const pool = $derived(pickEvidence(store.data, store.configMeta?.leagueRules?.regulation));
 
   onMount(() => {
     try {
@@ -35,19 +35,14 @@
     result = null;
     error = '';
     const draft = store.draftState;
-    const strengths = store.computed;
     const rosters = store.rosters;
     // Clone the state into plain values before sending it across the worker boundary.
     const input: PickOddsInput = {
       target: coachId,
-      pool: store.data.filter(r => legal(r) && r.c !== null && r.c > 0).map(row => ({
-        id: row.id, name: row.n, species: row.s || row.id, points: row.c!,
-        strength: Math.max(0,Math.min(1,(strengths.get(row.id)?.absolute ?? 50)/100)),
-        roles: coachRoles(row).strong.map(e => ({role:e.role,share:(e.evidence?.share ?? 0)/100})),
-      })),
+      pool,
       coaches: draft.coaches.map(coach => {
         const roster = [...(rosters[coach.id] ?? [])];
-        return { id:coach.id, roster, remainingSlots:store.pickCount-roster.length,
+        return { id:coach.id, roster, rosterSpecies:roster.map(id => store.rosterSpeciesFor(id)), remainingSlots:store.pickCount-roster.length,
           remainingPoints:store.budgetStatusFor(coach.id) === 'unknown' ? null : store.pointCap - store.spentFor(coach.id) };
       }),
       turns: store.draftOrder.slice(draft.picks.length, draft.picks.length + 17).map(t=>draft.coaches[t.coachIndex]?.id ?? ''),
@@ -84,7 +79,7 @@
     </ol>
     <details class="about">
       <summary>How these odds work</summary>
-      <p>The model compares strength, roster fit, scarcity and points. It rules out drafted species and picks that would leave too little budget for a full roster.</p>
+      <p>The model compares strength, role fit and scarcity. It rules out picks that break the budget and weighs how strong a roster the remaining points can buy.</p>
       <p>{#if result.intervening}{result.intervening} intervening picks · {result.completed}/{result.trials} simulated paths reached this turn.{:else}No intervening picks. Three modeled strategies are weighted equally.{/if} These odds aren’t calibrated to actual coach decisions. Other candidates aren’t shown.</p>
     </details>
   {/if}
