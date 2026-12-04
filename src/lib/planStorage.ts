@@ -1,3 +1,4 @@
+import { leagueScope } from './leagueStorage.ts';
 import type { DraftState } from '../../shared/types.ts';
 import { listOfflinePlans, readOfflinePlan, writeOfflinePlan } from './db.ts';
 
@@ -5,8 +6,16 @@ function isOfflineMode(): boolean {
   return typeof window === 'undefined' || Boolean(window.offlineBundle);
 }
 
+const customPrefix = (scope: string) => '__vgc_league_' + scope + '__';
+const legacy = (name: string) => !name.startsWith('__vgc_league_');
+
 /** List saved plan names from the local server or IndexedDB fallback. */
 export async function listPlans(): Promise<string[]> {
+  const scope = leagueScope();
+  if (scope) {
+    const prefix = customPrefix(scope);
+    return (await listOfflinePlans()).filter((name) => name.startsWith(prefix)).map((name) => name.slice(prefix.length));
+  }
   if (!isOfflineMode()) {
     try {
       const res = await fetch('/api/plans', { cache: 'no-store' });
@@ -20,12 +29,15 @@ export async function listPlans(): Promise<string[]> {
       // Fallback to IndexedDB when server is unreachable
     }
   }
-  return listOfflinePlans();
+  return (await listOfflinePlans()).filter(legacy);
 }
 
 /** Read a saved plan by name from the local server or IndexedDB fallback. */
 export async function readPlan(name: string): Promise<DraftState | null> {
   const clean = String(name || 'default').trim() || 'default';
+  const scope = leagueScope();
+  if (scope) return readOfflinePlan(customPrefix(scope) + clean);
+  if (!legacy(clean)) return null;
   if (!isOfflineMode()) {
     try {
       const res = await fetch(`/api/plans/${encodeURIComponent(clean)}`, { cache: 'no-store' });
@@ -48,6 +60,12 @@ export async function writePlan(
   state: DraftState
 ): Promise<{ ok: boolean; name: string; storage: 'server' | 'indexeddb' }> {
   const clean = String(name || 'default').trim() || 'default';
+  const scope = leagueScope();
+  if (scope) {
+    const offline = await writeOfflinePlan(customPrefix(scope) + clean, state);
+    return { ok: offline.ok, name: clean, storage: 'indexeddb' };
+  }
+  if (!legacy(clean)) return { ok: false, name: clean, storage: 'indexeddb' };
   if (!isOfflineMode()) {
     try {
       const res = await fetch(`/api/plans/${encodeURIComponent(clean)}`, {

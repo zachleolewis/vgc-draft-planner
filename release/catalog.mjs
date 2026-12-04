@@ -1,33 +1,14 @@
-// Illustrative league rules and prices are authored for this practice board.
-export const practicePool = [
-  ['Garchomp', 5, ['Dragon', 'Ground']],
-  ['Pelipper', 4, ['Water', 'Flying']],
-  ['Gengar', 5, ['Ghost', 'Poison']],
-  ['Dragonite', 5, ['Dragon', 'Flying']],
-  ['Arcanine', 4, ['Fire']],
-  ['Gyarados', 4, ['Water', 'Flying']],
-  ['Raichu', 3, ['Electric']],
-  ['Scizor', 4, ['Bug', 'Steel']],
-  ['Clefable', 3, ['Fairy']],
-  ['Gardevoir', 3, ['Psychic', 'Fairy']],
-  ['Quagsire', 2, ['Water', 'Ground']],
-  ['Umbreon', 2, ['Dark']],
-];
+import ctcl from './ctcl-md-catalog.json' with { type: 'json' };
 
 export function buildCatalog(observations = []) {
-  const data = practicePool.map(([name, price, types]) => {
-    const sd = name.toLowerCase();
-    const fact = observations.find((item) => item.id === sd);
+  const { pack, forms, revision } = ctcl;
+  const entries = new Map(pack.entries.map((entry) => [entry.formId, entry]));
+  const data = forms.map((form) => {
+    const fact = observations.find((item) => item.id === form.sd);
+    const entry = entries.get(form.id);
     return {
-      id: name,
-      n: name,
-      s: name,
-      sd,
-      sds: [sd],
-      l: 1,
-      la: 1,
-      c: price,
-      types,
+      ...form,
+      c: entry?.points ?? null,
       cf: 'Unknown',
       roles: '',
       p: null,
@@ -53,6 +34,8 @@ export function buildCatalog(observations = []) {
     data,
     generated: observations[0]?.date ?? null,
     wikiDex: { pokemon: {}, moves: {}, abilities: {}, items: {} },
-    config: { leagueRules: { regulation: 'Practice', pointCap: 20, pickCount: 4, coachCount: 2 } },
+    config: { leagueRules: { regulation: pack.regulation, pointCap: pack.pointCap, pickCount: pack.pickCount,
+      coachCount: pack.coachCount, freeAgentLimit: pack.freeAgentLimit, tradeLimitPerPartner: pack.tradeLimitPerPartner },
+      catalogRevision: revision, storageScope: 'ctcl-md' },
   };
 }

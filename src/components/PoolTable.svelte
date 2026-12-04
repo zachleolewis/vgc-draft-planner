@@ -601,7 +601,7 @@
       data-select={r.id}
       tabindex="0"
       role="row"
-      aria-label="{r.n}, {r.c != null ? `${r.c} points` : 'no cost'}, {isTaken ? 'taken' : isLegal ? 'available' : isPending ? 'M-D addition, price pending' : 'unavailable'}"
+      aria-label="{r.n}, {r.c != null ? `${r.c} points` : 'no cost'}, {isTaken ? 'taken' : r.leagueStatus === 'unpriced' ? 'unpriced' : isLegal ? 'available' : isPending ? 'M-D addition, price pending' : 'unavailable'}"
       onclick={(e) => { if (isBoardRowTarget(e)) onSelectRow(r.id, e.currentTarget); }}
       onkeydown={(e) => {
         if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {

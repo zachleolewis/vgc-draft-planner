@@ -76,6 +76,7 @@ export interface CompactRow {
   /** 1 when the row is a confirmed Regulation M-D addition; legality still comes from `l`. */
   md?: number;
   c: number | null;
+  leagueStatus?: 'priced' | 'banned' | 'unpriced';
   m: number | null;
   p: number | null;
   pu: boolean;

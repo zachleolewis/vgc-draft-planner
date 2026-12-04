@@ -1,3 +1,4 @@
+import { leagueScopedKey } from './leagueStorage.ts';
 import { storageKey } from './profile.ts';
 import type { BackupPayload, DraftState, RuntimeConfig } from '../../shared/types.ts';
 import { CURRENT_STATE_VERSION, importFullBackup } from './migrate.ts';
@@ -50,11 +51,11 @@ export function validateRecovery(raw: unknown, cfg: RuntimeConfig | null | undef
 }
 export function writeCheckpoint(label: string, backup: BackupPayload): void {
   const text = JSON.stringify({ label, backup });
-  localStorage.setItem(KEY, text);
-  if (localStorage.getItem(KEY) !== text) throw new Error('Couldn’t verify the recovery copy.');
+  localStorage.setItem(leagueScopedKey(KEY), text);
+  if (localStorage.getItem(leagueScopedKey(KEY)) !== text) throw new Error('Couldn’t verify the recovery copy.');
 }
 export function readCheckpoint(): Checkpoint | null {
-  const text = localStorage.getItem(KEY);
+  const text = localStorage.getItem(leagueScopedKey(KEY));
   if (!text) return null;
   const cp = JSON.parse(text) as Checkpoint;
   if (!cp || typeof cp.label !== 'string' || !cp.backup) throw new Error('The recovery copy cannot be read.');

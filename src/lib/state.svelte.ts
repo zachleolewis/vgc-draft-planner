@@ -1,5 +1,7 @@
 /// <reference types="svelte" />
-import { storageKey } from './profile.ts';
+import { publicProfile, storageKey } from './profile.ts';
+import { applyLeagueRows, leagueConfig, leagueFromCatalog, reviewLeague, validateLeaguePack, type LeaguePack } from './leaguePacks.ts';
+import { setLeagueScope, leagueScopedKey } from './leagueStorage.ts';
 import { SvelteDate, SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type {
   Coach,
@@ -62,6 +64,9 @@ import type { WikiKind } from './wiki.ts';
 import { applyPlanRoles, normalizeRoleRules, type RoleRule } from './roleRules.ts';
 
 export const STORAGE_KEY = storageKey('ctcl-md-draft-planner-v1');
+const LEAGUE_KEY = storageKey('vgc-leagues-v1');
+const ACTIVE_LEAGUE_KEY = storageKey('vgc-active-league-v1');
+const draftKey = () => leagueScopedKey(STORAGE_KEY);
 export const LAYOUT_KEY = storageKey('ctcl-md-layout-v1');
 
 export interface UiPrefs {
@@ -132,7 +137,7 @@ let draftSaveStatus = $state<'idle'|'saved'|'error'>('idle');
 function saveDraftStateToStorage(next: DraftState): boolean {
   try {
     if (typeof localStorage === 'undefined') return false;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    localStorage.setItem(draftKey(), JSON.stringify(next));
     return true;
   } catch { return false; }
 }
@@ -155,8 +160,14 @@ function isNewerTimestamp(candidate: string | null | undefined, current: string 
 // Reactive Svelte 5 runes state
 let draftState = $state<DraftState>(defaultState());
 let rawData = $state<CompactRow[]>([]);
+type LeagueSlot = { id: string; pack: LeaguePack };
+let leagueSlots = $state.raw<LeagueSlot[]>([]);
+let activeLeagueId = $state('');
+const activePack = $derived(leagueSlots.find((slot) => slot.id === activeLeagueId)?.pack ?? null);
 const rawById = $derived.by(() => new Map(rawData.map((row) => [row.id, row])));
-const projectedData = $derived.by(() => rawData.map((row) => projectSetRoles(row, wikiDex)));
+const effectiveRows = $derived(activePack ? applyLeagueRows(rawData, activePack) : rawData);
+const effectiveById = $derived.by(() => new Map(effectiveRows.map((row) => [row.id, row])));
+const projectedData = $derived.by(() => effectiveRows.map((row) => projectSetRoles(row, wikiDex)));
 const data = $derived.by(() => {
   const rules = draftState.roleRules || [];
   return rules.length ? projectedData.map((row) => applyPlanRoles(row, wikiDex, rules)) : projectedData;
@@ -166,7 +177,9 @@ let itemSprites = $state<Record<string, string>>({});
 let requiredItems = $state<Record<string, string>>({});
 let items = $state<Record<string, RuntimeItemInfo>>({});
 let assetBaseUrl = $state<string>('');
-let configMeta = $state<RuntimeConfig | null>(null);
+let catalogConfig = $state<RuntimeConfig | null>(null);
+const configMeta = $derived(leagueConfig(catalogConfig, activePack));
+const defaultPack = $derived.by(() => leagueFromCatalog(rawData, catalogConfig));
 let generated = $state<string | null>(null);
 let wikiDex = $state<WikiDex | null>(null);
 let wikiLoading = $state(false);
@@ -265,7 +278,7 @@ const currentTurn = $derived.by(() =>
   draftState.mode === 'live' ? draftOrder[draftState.picks.length] || null : null
 );
 
-const ownership = $derived(replayOwnership(draftState, rawById));
+const ownership = $derived(replayOwnership(draftState, effectiveById));
 const rosters = $derived.by(() => draftState.mode === 'pre-draft'
   ? { __you__: draftState.planRoster.slice() } as Record<string, string[]> : ownership.rosters);
 
@@ -338,10 +351,10 @@ export function requiredItemFor(row: CompactRow | null | undefined): string | nu
 
 function applyConfigMeta(cfg: RuntimeConfig | null | undefined): void {
   if (!cfg || typeof cfg !== 'object') {
-    configMeta = null;
+    catalogConfig = null;
     return;
   }
-  configMeta = cfg;
+  catalogConfig = cfg;
   if (cfg.items) {
     items = { ...items, ...cfg.items };
   }
@@ -353,7 +366,7 @@ function applyConfigMeta(cfg: RuntimeConfig | null | undefined): void {
 function loadStoredDraftState(): DraftState {
   if (typeof localStorage !== 'undefined') {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(draftKey());
       if (raw) {
         return migrateState(JSON.parse(raw), configMeta);
       }
@@ -362,6 +375,65 @@ function loadStoredDraftState(): DraftState {
     }
   }
   return defaultState(configMeta);
+}
+
+
+function loadLeagueSlots() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LEAGUE_KEY) || '[]');
+    leagueSlots = Array.isArray(raw) ? raw.slice(0, 40).flatMap((slot: LeagueSlot) => {
+      try {
+        if (typeof slot.id !== 'string' || !/^[a-z0-9-]{8,64}$/.test(slot.id)) return [];
+        const pack = validateLeaguePack(slot.pack);
+        return pack.regulation === defaultPack.regulation ? [{ id: slot.id, pack }] : [];
+      } catch { return []; }
+    }) : [];
+    const wanted = localStorage.getItem(ACTIVE_LEAGUE_KEY) || '';
+    activeLeagueId = leagueSlots.some((slot) => slot.id === wanted) ? wanted : '';
+    setLeagueScope(activeLeagueId);
+  } catch { /* An unreadable index must not overwrite the built-in draft. */ }
+}
+
+export function reviewLeaguePack(raw: unknown) {
+  const pack = validateLeaguePack(raw);
+  if (pack.regulation !== defaultPack.regulation)
+    throw new Error('This league needs the ' + pack.regulation + ' catalog. This build has ' + defaultPack.regulation + '.');
+  return { pack, ...reviewLeague(pack, rawData) };
+}
+
+export function switchLeague(id: string) {
+  if (id === activeLeagueId) return true;
+  if (id && !leagueSlots.some((slot) => slot.id === id)) return false;
+  if (!saveDraftStateToStorage(draftState)) {
+    showToast('Could not save this draft. League not switched.', true);
+    return false;
+  }
+  try { localStorage.setItem(ACTIVE_LEAGUE_KEY, id); }
+  catch { showToast('Could not save the league selection.', true); return false; }
+  activeLeagueId = id;
+  setLeagueScope(id);
+  draftState = loadStoredDraftState();
+  uiPrefs.page = 1;
+  draftSaveStatus = 'idle';
+  return true;
+}
+
+export function addLeaguePack(raw: unknown) {
+  const reviewed = reviewLeaguePack(raw);
+  if (reviewed.issues.length) throw new Error(reviewed.issues.slice(0, 8).join(' • '));
+  if (leagueSlots.length >= 40) throw new Error('Up to 40 custom leagues can be saved in this browser.');
+  const id = globalThis.crypto?.randomUUID?.() || makeUid() + '-' + makeUid();
+  const next = [...leagueSlots, { id, pack: reviewed.pack }];
+  try { localStorage.setItem(LEAGUE_KEY, JSON.stringify(next)); }
+  catch { throw new Error('Browser storage is unavailable or full. League not saved.'); }
+  leagueSlots = next;
+  return switchLeague(id);
+}
+
+export function exportLeaguePack() {
+  const pack = validateLeaguePack(activePack ?? defaultPack);
+  const file = pack.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'draft';
+  return exportJson(pack, file + '.league.json');
 }
 
 function registerWindowCompatibilityHooks(): void {
@@ -409,6 +481,7 @@ export async function applyCatalogUpdate(
   rawFeed: unknown,
   opts?: { persist?: boolean; silent?: boolean }
 ): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
+  if (publicProfile) return { ok: false, error: 'The public catalog is updated by the site. Import a league rules file instead.' };
   const validated = validateFeedPayload(rawFeed);
   if (validated.ok === false) {
     const errMsg = 'error' in validated ? validated.error : 'Invalid feed payload.';
@@ -416,19 +489,21 @@ export async function applyCatalogUpdate(
     return { ok: false, error: errMsg };
   }
 
-  const applied = applyCatalogPayload(validated.feed.data, {
+  const nextBaseRows = validated.feed.data;
+  const nextRows = activePack ? applyLeagueRows(nextBaseRows, activePack) : nextBaseRows;
+  const applied = applyCatalogPayload(nextRows, {
     ...draftState,
     ...(draftState.mode === 'live' ? {
       liveLeagueRules: draftState.liveLeagueRules ?? pinnedRules(undefined, configMeta),
-      transactions: stabilizeTransactions(draftState.transactions, rawById),
+      transactions: stabilizeTransactions(draftState.transactions, effectiveById),
     } : {}),
-  }, validated.feed);
-  rawData = applied.data;
+  }, activePack ? { ...validated.feed, config: leagueConfig(validated.feed.config, activePack)! } : validated.feed);
+  rawData = nextBaseRows;
   draftState = applied.state;
   requiredItems = applied.requiredItems;
   if (applied.wikiDex) wikiDex = applied.wikiDex;
   if (applied.tournamentLenses) tournamentLenses = applied.tournamentLenses;
-  if (applied.config) applyConfigMeta(applied.config);
+  if (validated.feed.config) applyConfigMeta(validated.feed.config);
   generated = applied.generated;
 
   persistState();
@@ -547,14 +622,15 @@ export async function initPlanner(): Promise<void> {
       }
     }
 
+    loadLeagueSlots();
     draftState = loadStoredDraftState();
     if (draftState.mode === 'live' && data.length) {
-      draftState.transactions = stabilizeTransactions(draftState.transactions, rawById);
+      draftState.transactions = stabilizeTransactions(draftState.transactions, effectiveById);
       persistState();
     }
 
     // Check IndexedDB for a newer cached catalog feed
-    const cachedFeed = await loadCatalogFeed().catch(() => null);
+    const cachedFeed = publicProfile ? null : await loadCatalogFeed().catch(() => null);
     if (cachedFeed && (data.length === 0 || isNewerTimestamp(cachedFeed.generated, generated))) {
       await applyCatalogUpdate(cachedFeed, { persist: false, silent: true });
     }
@@ -612,10 +688,11 @@ export async function selectMon(id: string | null): Promise<CompactRow | null> {
 /** Validate adding a Pokémon in live draft mode for `coachIndex`. Returns error string or null. */
 export function validatePick(row: CompactRow | null | undefined, coachIndex: number): string | null {
   if (!row) return 'Select a Pokémon.';
+  if (row.leagueStatus === 'unpriced') return 'This league has not priced this form.';
   if (mdPending(row)) return 'M-D addition. CTCL hasn’t priced it yet.';
-  if (!legal(row)) return 'CTCL rules exclude this form.';
+  if (!legal(row)) return 'This league excludes this form.';
   if (row.c == null || !Number.isFinite(row.c) || row.c <= 0) {
-    return 'No CTCL point cost.';
+    return 'No league point cost.';
   }
   if (pickedIds.has(row.id)) return 'Already drafted.';
   if (pickedSpecies.has(row.s)) {
@@ -635,10 +712,11 @@ export function validatePick(row: CompactRow | null | undefined, coachIndex: num
 /** Validate adding a Pokémon in pre-draft planning mode. Returns error string or null. */
 export function validatePlanAdd(row: CompactRow | null | undefined): string | null {
   if (!row) return 'Select a Pokémon.';
+  if (row.leagueStatus === 'unpriced') return 'This league has not priced this form.';
   if (mdPending(row)) return 'M-D addition. CTCL hasn’t priced it yet.';
-  if (!legal(row)) return 'CTCL rules exclude this form.';
+  if (!legal(row)) return 'This league excludes this form.';
   if (row.c == null || !Number.isFinite(row.c) || row.c <= 0) {
-    return 'No CTCL point cost.';
+    return 'No league point cost.';
   }
   if (planIds.has(row.id)) return 'Already on your planned roster.';
   if (planSpecies.has(row.s)) {
@@ -1145,7 +1223,9 @@ export async function savePlanNamed(name: string): Promise<boolean> {
 }
 
 export async function loadPlanNamed(name: string): Promise<boolean> {
+  const before = activeLeagueId;
   const loaded = await readPlan(name);
+  if (before !== activeLeagueId) return false;
   if (!loaded) {
     showToast(`Plan "${name}" not found.`, true);
     return false;
@@ -1245,6 +1325,15 @@ export const store = {
   get assetBaseUrl() {
     return assetBaseUrl;
   },
+  get leagueSlots() { return leagueSlots; },
+  get activeLeagueId() { return activeLeagueId; },
+  get defaultLeague() { return defaultPack; },
+  get currentLeague() { return activePack ?? defaultPack; },
+  get catalogRows() { return rawData; },
+  reviewLeaguePack,
+  addLeaguePack,
+  switchLeague,
+  exportLeaguePack,
   get configMeta() {
     return configMeta;
   },

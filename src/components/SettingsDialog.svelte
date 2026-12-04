@@ -18,6 +18,7 @@
   import { THEMES } from '../lib/appearance.ts';
   import { store } from '../lib/state.svelte.ts';
   import RoleRulesEditor from './RoleRulesEditor.svelte';
+  import LeagueSettings from './LeagueSettings.svelte';
   import NotesPanel from './NotesPanel.svelte';
 
   let { onResetLayout }: { onResetLayout: () => void } = $props();
@@ -34,6 +35,7 @@
     { id: 'scoring', label: 'Scoring' },
     { id: 'data', label: 'Data & sources' },
     { id: 'plans', label: 'Plans' },
+    { id: 'leagues', label: 'Leagues' },
     { id: 'appearance', label: 'Appearance' },
   ] as const;
   type Section = (typeof SECTIONS)[number]['id'];
@@ -606,6 +608,11 @@
           <button id="recoverBtn" type="button" class="btn small" onclick={prepareRecovery}>Review recovery copy</button>
         {:else}<p class="muted">No prior draft saved here.</p>{/if}
       </section>
+    </div>
+
+    <div id="settings-panel-leagues" role="tabpanel" aria-labelledby="settings-tab-leagues"
+      tabindex="0" hidden={section !== 'leagues'}>
+      <LeagueSettings />
     </div>
 
     <div id="settings-panel-appearance" role="tabpanel" aria-labelledby="settings-tab-appearance"

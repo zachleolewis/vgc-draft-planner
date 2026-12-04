@@ -1,6 +1,6 @@
 # VGC Draft Planner
 
-A browser-based draft board with roster planning, watchlists, coach setup, draft history and a draft-flow editor. The public practice league contains 12 Pokémon with illustrative prices, two coaches, a 20-point budget and four picks per coach. Costs and eligibility apply only to this practice catalog. Browser saves are scoped to this site's path. Use Settings to export a backup before changing browser, origin or project path.
+A browser-based draft board with roster planning, watchlists, coach setup, draft history and a draft-flow editor. The built-in CTCL Regulation M-D league has 8 coaches, a 115-point budget and 10 picks per coach. Create or import another league in Settings → Leagues. Every league gets a separate browser save; rules exports do not contain any picks or notes. Browser saves are scoped to the site path and this edition. Earlier practice-edition saves are left untouched and are not loaded as CTCL drafts. Use Settings to export a backup before changing browser, origin or project path.
 
 ## Run locally
 
@@ -12,13 +12,13 @@ npm run build:pages
 npm start
 ```
 
-Open the address Vite prints. The default build is deterministic and needs no network after installation. The board works without a server API, SQLite, spreadsheets, graphics or upstream snapshots. File import, saved plans and draft-flow editing stay in the browser. Private league scoring references, third-party wiki entries, artwork and tournament evidence are excluded. Some scouting views will show missing evidence.
+Open the address Vite prints. The default build is deterministic and needs no network after installation. The board works without a server API, SQLite, spreadsheets or upstream snapshots. Exact-form Pokémon and item sprites are hosted with the site. See [artwork credits](release/SPRITE-CREDITS.txt) and the pinned [sprite manifest](release/sprite-manifest.json). Sprite files are separate from the MIT-licensed code. File import, saved plans and draft-flow editing stay in the browser. Only the shared catalog identity and league rules and prices are exported; private draft data, scoring references, third-party wiki entries and tournament evidence are excluded. Some scouting views will show missing evidence.
 
 ## Daily evidence and deployment
 
 The optional daily update gathers **one leading move and usage share for each of Garchomp, Pelipper and Gengar** from Pokémon Champions Battle Data's dated Doubles endpoint. The board displays these in each form's inspector with the observation date and linked source attribution. These observations describe ranked play. They do not establish tournament performance, the battle regulation, league rules or prices. [API guide](https://championsbattledata.com/api_guide) · [API usage rules](https://championsbattledata.com/api-rules/)
 
-1. Review the source scope, upstream terms, privacy and ownership of the clean snapshot. Include an approved license for project-owned code before distributing it as open source. Bundled software notices are generated into `assets/LICENSE.md` by Vite.
+1. Review the source scope, upstream terms, privacy and ownership of the clean snapshot. The original code is MIT-licensed; keep the separate artwork and upstream software notices. Bundled software notices are generated into `assets/LICENSE.md` by Vite.
 2. After publication is authorized, use a new repository initialized from the reviewed public source. Under Settings → Pages select **GitHub Actions**. Restrict the `github-pages` deployment environment to the default branch.
 3. To enable the reviewed data scope, set the Actions **repository variable** `PUBLIC_DATA_APPROVAL` to `cbd-doubles-top-move-v1`. Remove it to suspend refreshes. No secret or write access to repository contents is required. To change source, fields, forms or cadence, re-review the source terms and update the adapter and its consent version together.
 4. Run **Refresh and deploy public planner** manually from the default branch. It also runs daily at **18:37 UTC**, subject to GitHub scheduling delays. The build takes three sequential bounded requests, honors source failures including HTTP 429, and accepts only the latest consistent source date (today or yesterday UTC) and season, and rejects missing forms or invalid values.
@@ -37,7 +37,3 @@ npm run test:pages
 ```
 
 For an approved live check on a POSIX shell, run `PUBLIC_DATA_APPROVAL=cbd-doubles-top-move-v1 npm run build:pages -- --mode refresh` and `EXPECT_CURRENT_DATA=true node release/browser.test.mjs`. In PowerShell, set each variable with `$env:NAME='value'` before running its command. The workflow uses the same entry points on Ubuntu and uploads only `dist-pages/`.
-
-## License
-
-Original project code is licensed under [MIT](LICENSE). Third-party software notices remain in their original files and in the built site. The code license does not grant rights to third-party data, trademarks, or artwork.

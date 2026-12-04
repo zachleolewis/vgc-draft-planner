@@ -16,7 +16,7 @@ if (catalog.generated) {
   source.textContent = 'Pokémon Champions Battle Data';
   status.append(source, '. ');
 } else {
-  status.textContent = 'Practice catalog without ranked observations. ';
+  status.textContent = 'No ranked observations in this build. ';
 }
 
 // Initialize browser storage only after setting the profile and loading the complete catalog.

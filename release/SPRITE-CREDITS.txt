@@ -1,0 +1,12 @@
+Artwork credits
+
+Pokémon and item sprite artwork belongs to the respective rights holders, including Nintendo, Creatures Inc., GAME FREAK Inc. and The Pokémon Company. Some Pokémon Showdown sprites were contributed by community artists.
+
+Pokémon sprites: Smogon / Pokémon Showdown sprite collection, with exact-form fallbacks from PokéAPI.
+https://github.com/smogon/sprites
+https://play.pokemonshowdown.com/sprites/
+
+Item sprites and exact-form fallbacks: PokéAPI sprite collection.
+https://github.com/PokeAPI/sprites
+
+Source URLs and SHA-256 digests are recorded for every distributed file in release/sprite-manifest.json. The planner's MIT license does not apply to this artwork. This is an unofficial fan project and is not endorsed by the rights holders.
