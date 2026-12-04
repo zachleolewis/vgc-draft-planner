@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { publicProfile } from '../lib/profile.ts';
   import { roleLabel } from '../lib/roleLabel.ts';
   import { SvelteDate, SvelteMap } from 'svelte/reactivity';
   import type { CompactRow, RoleProfileEntry } from '../../shared/types.ts';
@@ -748,7 +747,7 @@
         </details>
       {/if}
 
-      {#if showRanked && !publicProfile}
+      {#if showRanked}
       <details class="evidence-panel" data-live-panel data-pokemon={row.id}>
         <summary>Refresh ranked battle data</summary>
         <p class="help">

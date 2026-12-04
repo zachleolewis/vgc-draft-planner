@@ -3,14 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="referrer" content="no-referrer" />
-    <title>VGC Draft Planner</title>
+    <script>
+      // Apply the stored palette before CSS paints; validation is also enforced in appearance.ts.
+      try {
+        const theme = localStorage.getItem('vgc-draft-theme-v1');
+        const palette = theme === 'system'
+          ? matchMedia('(prefers-color-scheme: dark)').matches ? 'midnight' : 'daylight'
+          : theme;
+        if (palette === 'retro' || palette === 'midnight' || palette === 'daylight') {
+          document.documentElement.dataset.theme = palette;
+        }
+      } catch { /* Storage may be unavailable, including in offline copies. */ }
+    </script>
+    <title>CTCL M-D Draft Planner</title>
   </head>
   <body>
-    <aside class="public-source" aria-label="Public catalog">
-      CTCL Regulation M-D · Default league · <span id="source-status"></span> · <a href="./assets/NOTICES.txt">Artwork credits</a>
-      <a href="./assets/LICENSE.md">Software notices</a> · <a href="./assets/NOTICES.txt">Design credits</a>
-    </aside>
     <div id="app"></div>
     <script type="module" src="./main.mjs"></script>
   </body>

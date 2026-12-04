@@ -38,10 +38,11 @@ test('accepts exactly the reviewed source and projects only the dated leading mo
   );
   assert.deepEqual(facts[0], { id: 'garchomp', date: '2026-12-04', season: 'M9', move: 'Example Move', pct: 83 });
   const feed = buildCatalog(facts);
-  assert.equal(feed.generated, '2026-12-04');
-  assert.equal(feed.data.filter((r) => r.mv.length).length, 3);
+  assert.equal(feed.config.pageRefresh.generated, '2026-12-04');
+  assert.equal(feed.config.pageRefresh.observations.length, 3);
+  assert.deepEqual(feed.data, buildCatalog().data);
   assert.ok(!JSON.stringify(feed).includes('sentinel'));
-  assert.equal(buildCatalog().generated, null);
+  assert.equal(buildCatalog().config.pageRefresh, null);
 });
 for (const [name, change] of Object.entries({
   stale: (b) => (b.daily[0].date = '02_12_2026'),
@@ -82,7 +83,7 @@ test('accepts a consistent previous UTC day but rejects mixed observations', asy
     b.daily[0].date = '03_12_2026';
     return Response.json(b);
   });
-  assert.equal(buildCatalog(facts).generated, '2026-12-03');
+  assert.equal(buildCatalog(facts).config.pageRefresh.generated, '2026-12-03');
   await assert.rejects(run(async (url) => {
     const b = body(species.find((id) => url.includes('/' + id + '?')));
     if (b.showdownId === species[0]) b.daily[0].date = '03_12_2026';

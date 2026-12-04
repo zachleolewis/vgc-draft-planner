@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,9 +27,18 @@ for (const name of files.filter((file) => !file.endsWith('.png'))) {
   const content = await fs.readFile(path.join(dist, name), 'utf8');
   assert.doesNotMatch(
     content,
-    /data:(?:image|font)\/[^;]{1,40};base64|official_confirmed_md|data\/raw\/|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i
+    /data:image\/[^;]{1,40};base64|official_confirmed_md|data\/raw\/|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i
   );
 }
+const allowedFont = '4823e093c7f2f69641eaafb6f3465185afa63877cda58d341b6b317fd53dfd1f';
+const fonts = [];
+for (const file of files.filter((name) => name.endsWith('.css'))) {
+  const css = await fs.readFile(path.join(dist, file), 'utf8');
+  for (const match of css.matchAll(/data:(?:font|application)\/[^;]*;base64,([a-z0-9+/=]+)/gi)) {
+    fonts.push(createHash('sha256').update(Buffer.from(match[1], 'base64')).digest('hex'));
+  }
+}
+assert.ok(fonts.length && fonts.every((hash) => hash === allowedFont), 'Unexpected font or missing local font');
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.md': 'text/plain', '.txt': 'text/plain', '.png': 'image/png' };
 const server = createServer(async (req, res) => {
   const name = (req.url || '').slice(base.length) || 'index.html';
@@ -78,12 +88,17 @@ try {
     const boardSprite = boardRow.locator('img').first();
     assert.match(await boardSprite.getAttribute('src'), /assets\/sprites\/pokemon\/garchomp\.png$/);
     assert.ok(await boardSprite.evaluate(async (img) => { await img.decode(); return img.naturalWidth > 0; }));
-    assert.equal(await page.title(), 'VGC Draft Planner');
+    assert.equal(await page.title(), 'CTCL M-D Draft Planner');
+    assert.equal(await page.locator('.topbar .brand').innerText(), 'ctcl@vgc:~/m-d$_');
+    assert.equal(await page.locator('.public-source').count(), 0);
+    assert.ok(await page.evaluate(() => {
+      const row = window.DATA_BY_ID.get('Incineroar');
+      return row.roles.includes('Fake Out') && row.cf !== 'Unknown' && window.computed.get(row.id)?.balanced > 0 && window.offlineBundle.wikiDex.moves.fakeout;
+    }));
     assert.equal(await page.evaluate(() => window.offlineBundle.data.length), 374);
     if (process.env.EXPECT_CURRENT_DATA === 'true') {
       const dates = [Date.now(), Date.now() - 86_400_000].map((t) => new Date(t).toISOString().slice(0, 10));
-      assert.ok(dates.includes(await page.evaluate(() => window.offlineBundle.generated)), 'Expected a current source date');
-      assert.equal(await page.getByRole('link', { name: 'Pokémon Champions Battle Data' }).count(), 1);
+      assert.ok(dates.includes(await page.evaluate(() => window.offlineBundle.config.pageRefresh.generated)), 'Expected a current source date');
     }
     if (width === 1280) {
       const watch = page.locator('#board button[data-watch="Garchomp"]');
@@ -94,9 +109,8 @@ try {
     }
     await boardRow.click();
     if (process.env.EXPECT_CURRENT_DATA === 'true') {
-      const observed = await page.evaluate(() => window.offlineBundle.data.find(row => row.id === 'Garchomp').mv[0]);
+      const observed = await page.evaluate(() => window.offlineBundle.config.pageRefresh.observations.find(row => row.id === 'garchomp'));
       assert.equal(typeof observed.pct, 'number');
-      assert.ok((await page.locator('#inspector .note').allTextContents()).some(note => note.includes(observed.name)));
     }
     if (width === 1280) {
       await page.getByRole('button', { name: 'Add to planning roster' }).click();
@@ -119,14 +133,22 @@ try {
       assert.match(await page.locator('#inspector img[src$="/charizard-megax.png"]').first().getAttribute('src'), /sprites\/pokemon\//);
       const settings = page.locator('#settingsBtn');
       await settings.click();
+      if (process.env.EXPECT_CURRENT_DATA === 'true') {
+        await page.getByRole('tab', { name: 'Data & sources' }).click();
+        assert.match(await page.locator('#daily-public-sample').innerText(), /garchomp/);
+        assert.match(await page.locator('#championsCredit').innerText(), /Pokémon Champions Battle Data/);
+      }
       await page.getByRole('tab', { name: 'Leagues' }).click();
       const panel = page.getByRole('tabpanel', { name: 'Leagues' });
       assert.match(await panel.innerText(), /8 coaches.*115 points.*10 picks/);
       const downloading = page.waitForEvent('download');
-      await panel.getByRole('button', { name: 'Export league rules' }).click();
+      await panel.getByRole('button', { name: 'Export league JSON' }).click();
       const exported = JSON.parse(await fs.readFile(await (await downloading).path(), 'utf8'));
       assert.equal(exported.name, 'CTCL Regulation M-D');
       assert.equal(exported.entries.length, 374);
+      assert.equal(exported.entries.filter(({ points }) => typeof points === 'number').length, 365);
+      const prices = await page.evaluate(() => Object.fromEntries(window.offlineBundle.data.map(({ id, c }) => [id, c])));
+      assert.ok(exported.entries.filter((e) => e.status === 'priced').every((e) => prices[e.formId] === e.points));
       assert.ok(!('planRoster' in exported) && !('notes' in exported));
       await panel.getByRole('button', { name: 'Create league' }).click();
       await panel.getByLabel('League name').fill('Weekend 90');
@@ -154,6 +176,18 @@ try {
         name: 'ctcl.league.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(exported)),
       });
       await panel.getByRole('heading', { name: 'Review CTCL Regulation M-D' }).waitFor();
+      await panel.getByRole('button', { name: 'Save and switch' }).click();
+      assert.equal(await page.evaluate(() => window.POINT_CAP), 115);
+      assert.deepEqual(await page.evaluate(() => window.state.planRoster), []);
+      const roundTrip = page.waitForEvent('download');
+      await panel.getByRole('button', { name: 'Export league JSON' }).click();
+      assert.deepEqual(JSON.parse(await fs.readFile(await (await roundTrip).path(), 'utf8')), exported);
+      await page.getByRole('button', { name: 'Done', exact: true }).click();
+      await page.getByRole('tab', { name: 'Wiki', exact: true }).click();
+      const wiki = page.locator('#wikiSearchInput');
+      await wiki.fill('Fake Out');
+      await page.getByRole('option', { name: /Fake Out/ }).first().click();
+      await page.locator('#wikiResults').getByRole('heading', { name: 'Fake Out', exact: true }).waitFor();
     } else {
       await page.locator('#settingsBtn').click();
       await page.getByRole('tab', { name: 'Leagues' }).click();

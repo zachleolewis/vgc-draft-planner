@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { publicProfile } from '../lib/profile.ts';
   import WatchControl from './WatchControl.svelte';
   import { roleLabel } from '../lib/roleLabel.ts';
   import { SvelteMap } from 'svelte/reactivity';
@@ -75,7 +74,7 @@
   const searching = $derived(searchClauses.some(c => c.kind !== 'sort' && c.kind !== 'incomplete'));
   const unknownRows = $derived(store.sortedFilteredRows.filter(r => r.cf === 'Unknown' && !mdPending(r)));
   const rankedRows = $derived(
-    publicProfile || explicitUnknown || searching
+    explicitUnknown || searching
       ? store.sortedFilteredRows
       : store.sortedFilteredRows.filter(r => r.cf !== 'Unknown' || mdPending(r))
   );
@@ -85,7 +84,7 @@
   const pendingCount = $derived(allRows.filter(mdPending).length);
 
   const allLegalUnknown = $derived.by(() => {
-    if (publicProfile || f.hideUnknown) return [];
+    if (f.hideUnknown) return [];
     if (searching && !explicitUnknown) return [];
     return unknownRows;
   });

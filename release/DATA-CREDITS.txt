@@ -1,0 +1,9 @@
+Planner sources
+
+The public planner uses a display snapshot of the local draft model: league-authored rules and pricing, application-generated rankings and role summaries, aggregate usage and tournament evidence, and wiki reference data. This is not an archive of upstream API responses or player/team sheets. The date on the model is distinct from the narrow daily ranked sample.
+
+- Smogon / Pokémon Showdown: competitive statistics, learnsets, battle mechanics and reference descriptions, https://www.smogon.com/stats/ and https://github.com/smogon/pokemon-showdown
+- Limitless and PokéData: tournament aggregate inputs, https://docs.limitlesstcg.com/developer and https://www.pokedata.ovh/
+- Showdown Tier and Pikalytics: aggregate source inputs, https://showdowntier.com and https://pikalytics.com/
+- Battle data provided by Pokémon Champions Battle Data, https://championsbattledata.com/ and https://championsbattledata.com/api-rules/
+- Pokémon Champions official reference lists: https://champions.pokemon.com/

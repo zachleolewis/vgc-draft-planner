@@ -1,6 +1,5 @@
 <script lang="ts">
   import { roleLabel } from '../lib/roleLabel.ts';
-  import { publicProfile } from '../lib/profile.ts';
   import type { Snippet } from 'svelte';
   import type { DraftLens } from '../../shared/types.ts';
   import { rolesOf } from '../../shared/scoring.ts';
@@ -114,7 +113,7 @@
 </script>
 
 <header class="topbar" class:off-board={!board}>
-  <div class="brand">{publicProfile ? 'VGC Draft Planner' : 'ctcl@vgc:~/m-d$'}<span class="cursor" aria-hidden="true">_</span></div>
+  <div class="brand">ctcl@vgc:~/m-d$<span class="cursor" aria-hidden="true">_</span></div>
   <div id="draftStatus" class="status-pill" class:live={statusLive}>{statusText}</div>
   <div class="spacer"></div>
   <button

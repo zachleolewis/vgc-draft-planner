@@ -50,7 +50,7 @@
         coachCount = pack.coachCount; freeAgentLimit = pack.freeAgentLimit; tradeLimitPerPartner = pack.tradeLimitPerPartner;
         csv = 'Form ID,Points,Status\n' + pack.entries.map((entry) => [entry.formId, entry.points ?? '', entry.status].join(',')).join('\n');
         editing = false;
-      } else { begin(); csv = body; }
+      } else { csv = body; }
     } catch (e) { if (own === request) error = (e as Error).message; }
   }
   function save() {
@@ -79,13 +79,12 @@
   <p class="help">{store.currentLeague.regulation} · {store.currentLeague.coachCount} coaches · {store.currentLeague.pointCap} points · {store.currentLeague.pickCount} picks. Each league has a separate draft save.</p>
   <div class="actions">
     <button type="button" class="btn small" onclick={begin}>Create league</button>
-    <button type="button" class="btn small" onclick={() => store.exportLeaguePack()}>Export league rules</button>
+    <button type="button" class="btn small" onclick={() => store.exportLeaguePack()}>Export league JSON</button>
   </div>
   <div class="fields">
-    <label class="field">Import price CSV <input type="file" accept=".csv,text/csv" onchange={(event) => readFile(event, false)} /></label>
     <label class="field">Import league JSON <input type="file" accept=".json,application/json" onchange={(event) => readFile(event, true)} /></label>
   </div>
-  <p class="help">Rules exports share settings and prices only, not picks, rosters, or notes.</p>
+  <p class="help">Use the same JSON to export or import your rules and all per-form prices. It does not include draft picks or notes.</p>
 
   {#if editing}
     <div class="fields">
@@ -96,6 +95,7 @@
       <label class="field">Free-agent limit <input type="number" min="0" max="999" step="1" bind:value={freeAgentLimit} /></label>
       <label class="field">Trade limit per partner <input type="number" min="0" max="999" step="1" bind:value={tradeLimitPerPartner} /></label>
     </div>
+    <label class="field">Load a price spreadsheet (optional) <input type="file" accept=".csv,text/csv" onchange={(event) => readFile(event, false)} /></label>
     <label class="field">Price sheet (optional)
       <textarea maxlength={LEAGUE_FILE_LIMIT} rows="5" bind:value={csv} placeholder="Pokémon,Points,Status"></textarea>
     </label>

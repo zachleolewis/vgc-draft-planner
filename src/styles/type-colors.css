@@ -1,0 +1,200 @@
+:root {
+  --type-normal: #9fa19f;
+  --type-normal-fg: #000000;
+  --type-normal-text: #9fa19f;
+  --type-fire: #e62829;
+  --type-fire-fg: #000000;
+  --type-fire-text: #e62829;
+  --type-fighting: #ff8000;
+  --type-fighting-fg: #000000;
+  --type-fighting-text: #ff8000;
+  --type-water: #2980ef;
+  --type-water-fg: #000000;
+  --type-water-text: #2980ef;
+  --type-flying: #81b9ef;
+  --type-flying-fg: #000000;
+  --type-flying-text: #81b9ef;
+  --type-grass: #3fa129;
+  --type-grass-fg: #000000;
+  --type-grass-text: #3fa129;
+  --type-poison: #9141cb;
+  --type-poison-fg: #ffffff;
+  --type-poison-text: #9d55d0;
+  --type-electric: #fac000;
+  --type-electric-fg: #000000;
+  --type-electric-text: #fac000;
+  --type-ground: #915121;
+  --type-ground-fg: #ffffff;
+  --type-ground-text: #b06228;
+  --type-psychic: #ef4179;
+  --type-psychic-fg: #000000;
+  --type-psychic-text: #ef4179;
+  --type-rock: #afa981;
+  --type-rock-fg: #000000;
+  --type-rock-text: #afa981;
+  --type-ice: #3dcef3;
+  --type-ice-fg: #000000;
+  --type-ice-text: #3dcef3;
+  --type-bug: #91a119;
+  --type-bug-fg: #000000;
+  --type-bug-text: #91a119;
+  --type-dragon: #5060e1;
+  --type-dragon-fg: #ffffff;
+  --type-dragon-text: #5b6ae3;
+  --type-ghost: #704170;
+  --type-ghost-fg: #ffffff;
+  --type-ghost-text: #a05da0;
+  --type-dark: #624d4e;
+  --type-dark-fg: #ffffff;
+  --type-dark-text: #8b6e6f;
+  --type-steel: #60a1b8;
+  --type-steel-fg: #000000;
+  --type-steel-text: #60a1b8;
+  --type-fairy: #ef70ef;
+  --type-fairy-fg: #000000;
+  --type-fairy-text: #ef70ef;
+}
+.ty-normal {
+  background: var(--type-normal);
+  color: var(--type-normal-fg);
+  border-color: var(--type-normal);
+}
+.ty-txt-normal {
+  color: var(--type-normal-text);
+}
+.ty-fire {
+  background: var(--type-fire);
+  color: var(--type-fire-fg);
+  border-color: var(--type-fire);
+}
+.ty-txt-fire {
+  color: var(--type-fire-text);
+}
+.ty-fighting {
+  background: var(--type-fighting);
+  color: var(--type-fighting-fg);
+  border-color: var(--type-fighting);
+}
+.ty-txt-fighting {
+  color: var(--type-fighting-text);
+}
+.ty-water {
+  background: var(--type-water);
+  color: var(--type-water-fg);
+  border-color: var(--type-water);
+}
+.ty-txt-water {
+  color: var(--type-water-text);
+}
+.ty-flying {
+  background: var(--type-flying);
+  color: var(--type-flying-fg);
+  border-color: var(--type-flying);
+}
+.ty-txt-flying {
+  color: var(--type-flying-text);
+}
+.ty-grass {
+  background: var(--type-grass);
+  color: var(--type-grass-fg);
+  border-color: var(--type-grass);
+}
+.ty-txt-grass {
+  color: var(--type-grass-text);
+}
+.ty-poison {
+  background: var(--type-poison);
+  color: var(--type-poison-fg);
+  border-color: var(--type-poison);
+}
+.ty-txt-poison {
+  color: var(--type-poison-text);
+}
+.ty-electric {
+  background: var(--type-electric);
+  color: var(--type-electric-fg);
+  border-color: var(--type-electric);
+}
+.ty-txt-electric {
+  color: var(--type-electric-text);
+}
+.ty-ground {
+  background: var(--type-ground);
+  color: var(--type-ground-fg);
+  border-color: var(--type-ground);
+}
+.ty-txt-ground {
+  color: var(--type-ground-text);
+}
+.ty-psychic {
+  background: var(--type-psychic);
+  color: var(--type-psychic-fg);
+  border-color: var(--type-psychic);
+}
+.ty-txt-psychic {
+  color: var(--type-psychic-text);
+}
+.ty-rock {
+  background: var(--type-rock);
+  color: var(--type-rock-fg);
+  border-color: var(--type-rock);
+}
+.ty-txt-rock {
+  color: var(--type-rock-text);
+}
+.ty-ice {
+  background: var(--type-ice);
+  color: var(--type-ice-fg);
+  border-color: var(--type-ice);
+}
+.ty-txt-ice {
+  color: var(--type-ice-text);
+}
+.ty-bug {
+  background: var(--type-bug);
+  color: var(--type-bug-fg);
+  border-color: var(--type-bug);
+}
+.ty-txt-bug {
+  color: var(--type-bug-text);
+}
+.ty-dragon {
+  background: var(--type-dragon);
+  color: var(--type-dragon-fg);
+  border-color: var(--type-dragon);
+}
+.ty-txt-dragon {
+  color: var(--type-dragon-text);
+}
+.ty-ghost {
+  background: var(--type-ghost);
+  color: var(--type-ghost-fg);
+  border-color: var(--type-ghost);
+}
+.ty-txt-ghost {
+  color: var(--type-ghost-text);
+}
+.ty-dark {
+  background: var(--type-dark);
+  color: var(--type-dark-fg);
+  border-color: var(--type-dark);
+}
+.ty-txt-dark {
+  color: var(--type-dark-text);
+}
+.ty-steel {
+  background: var(--type-steel);
+  color: var(--type-steel-fg);
+  border-color: var(--type-steel);
+}
+.ty-txt-steel {
+  color: var(--type-steel-text);
+}
+.ty-fairy {
+  background: var(--type-fairy);
+  color: var(--type-fairy-fg);
+  border-color: var(--type-fairy);
+}
+.ty-txt-fairy {
+  color: var(--type-fairy-text);
+}

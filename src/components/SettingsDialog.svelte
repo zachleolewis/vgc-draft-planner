@@ -233,7 +233,6 @@
   const itemCount = $derived(Object.keys(store.itemSprites).length || Object.keys(store.items).length);
 
   const sourceDetails = $derived.by(() => {
-    if (publicProfile) return ['Practice league with illustrative prices. See the catalog banner for ranked data coverage.'];
     const cbdLegal = store.data.filter((r) => legal(r) && r.la === 1).length;
     const legalTotal = store.data.filter(legal).length;
     const meta = (store.configMeta || {}) as Record<string, unknown>;
@@ -274,6 +273,9 @@
 
     return [...new Set(parts)];
   });
+
+  const dailySample = $derived(store.configMeta?.pageRefresh as
+    { generated: string; observations: { id: string; move: string; pct: number }[] } | null | undefined);
 
   const championsCredit = $derived.by(() => {
     const meta = (store.configMeta || {}) as {
@@ -490,6 +492,15 @@
               <li>{source}</li>
             {/each}
           </ul>
+          {#if publicProfile}
+            <p class="help"><a href="./assets/NOTICES.txt">Data, sprite and font credits</a> ·
+              <a href="./assets/LICENSE.md">Software licenses</a></p>
+          {/if}
+          {#if dailySample}
+            <p class="help" id="daily-public-sample">Daily ranked sample ({dailySample.generated}):
+              {dailySample.observations.map((row) => row.id + ' ' + row.move + ' ' + row.pct + '%').join(' · ')}
+            </p>
+          {/if}
           {#if championsCredit}
             <p id="championsCredit" class="help">
               {championsCredit.attribution}
