@@ -1296,94 +1296,118 @@ summary {
 }
 
 .scouting {
-  padding: 0 var(--sp-4) 14px;
+  padding: 0 var(--sp-4) var(--sp-4);
   margin: auto;
+  container: scout / inline-size;
 }
 .scouting-head {
   display: flex;
-  align-items: end;
+  align-items: center;
   justify-content: space-between;
-  margin: 2px 0 8px;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-2);
 }
-.scouting-head strong {
+.scouting-head h2,
+.scout-head h3 {
+  margin: 0;
+  font: inherit;
+}
+.scouting-head h2 {
   color: var(--sel);
-  text-transform: uppercase;
   font-size: var(--fs-md);
-  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  letter-spacing: .06em;
 }
+.scouting-head .muted { font-size: var(--fs-sm); }
 .scouting-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 9px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: start;
+  gap: var(--sp-2);
+  min-width: 0;
 }
 .scout-card {
+  min-width: 0;
   background: var(--panel);
   border: 1px solid var(--line);
-  padding: 8px 9px;
-  position: relative;
+  border-top: 2px solid var(--grid);
+  padding: var(--sp-2);
+  overflow-wrap: anywhere;
 }
-.scout-card.you {
-  border-color: var(--item);
-}
+.scout-card.you { border-top-color: var(--item); }
 .scout-card.on-clock {
   border-color: var(--sel);
   background: var(--surface-selected);
-  box-shadow: inset 3px 0 0 var(--sel);
-}
-.scout-card.on-clock::after {
-  content: 'ON CLOCK';
-  position: absolute;
-  right: 8px;
-  bottom: 6px;
-  color: var(--sel);
-  font-size: var(--fs-xs);
-  letter-spacing: 0.06em;
 }
 .scout-head {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  align-items: center;
-  font-size: var(--fs-md);
+  align-items: baseline;
+  gap: .45em;
+  min-width: 0;
+  color: var(--text);
 }
-.scout-head strong {
-  overflow-wrap: anywhere;
-}
-.scout-budget {
-  margin-top: 5px;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-.scout-budget span {
-  font-size: var(--fs-xl);
-  font-weight: 400;
-  color: var(--cost);
-}
-.scout-budget em {
-  font-style: normal;
-  float: right;
-  margin-top: 6px;
-}
-.scout-roster {
+.scout-head h3 { font-size: var(--fs-md); }
+.scout-seat { flex: none; color: var(--muted); font-size: var(--fs-xs); }
+.scout-turn {
   display: flex;
-  gap: 4px;
   flex-wrap: wrap;
-  margin-top: 6px;
-  min-height: 20px;
-}
-.scout-foot {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--line);
+  align-items: baseline;
+  gap: .25em .7em;
+  min-height: 1.2em;
+  margin-top: .22rem;
   font-size: var(--fs-xs);
   color: var(--muted);
-  padding-right: 58px;
 }
-.scout-roles {
+.scout-status { color: var(--sel); font-weight: 700; }
+.scout-you { color: var(--item); }
+.scout-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .45rem;
+  margin: .5rem 0 0;
+  padding: .4rem 0;
+  border-block: 1px solid var(--line);
+}
+.scout-stats dt, .scout-last span { color: var(--muted); font-size: var(--fs-xs); }
+.scout-stats dd { margin: 0; color: var(--cost); font-size: var(--fs-lg); }
+.scout-stats small { color: var(--muted); font-size: var(--fs-sm); }
+.scout-last {
+  min-height: 2.25rem;
   display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  margin-top: 5px;
+  align-items: center;
+  gap: .35rem;
+  margin-top: .32rem;
+}
+.scout-last .mon-sprite { width: 2rem; height: 2rem; flex: 0 0 2rem; }
+.scout-last strong { display: block; color: var(--text); font-size: var(--fs-sm); }
+.scout-detail { margin-top: .3rem; border-top: 1px solid var(--line); }
+.scout-detail summary { padding-block: .38rem .1rem; color: var(--accent2); cursor: pointer; font-size: var(--fs-sm); }
+.scout-roster, .scout-roles { margin: .35rem 0 0; padding: 0; list-style: none; font-size: var(--fs-xs); }
+.scout-roster li + li { margin-top: .2em; }
+.scout-roles { display: flex; flex-wrap: wrap; gap: 3px; }
+.scout-roles .tag { white-space: normal; max-width: 100%; }
+.scout-no-roles { font-size: var(--fs-xs); margin-top: .3rem; }
+.scout-jump { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+@container scout (max-width: 42rem) {
+  .scouting-grid {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: min(78cqi, 13rem);
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+    padding-block-end: .35rem;
+  }
+  .scout-card { scroll-snap-align: start; }
+}
+.draft-header.in-draft .metric.on-clock-metric {
+  border-left-color: var(--sel);
+  background: var(--surface-selected);
+}
+.draft-header.in-draft #currentCoach {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 dialog {

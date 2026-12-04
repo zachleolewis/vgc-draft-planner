@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SpriteIcon from './SpriteIcon.svelte';
   import { roleLabel } from '../lib/roleLabel.ts';
   import type { Snippet } from 'svelte';
   import type { DraftLens } from '../../shared/types.ts';
@@ -8,6 +9,15 @@
   let { board, tabs }: {board: boolean; tabs: Snippet} = $props();
 
   let nowMs = $state(Date.now());
+  let scoutingGrid: HTMLDivElement | undefined = $state();
+
+  function jumpToOnClock() {
+    const card = scoutingGrid?.querySelector<HTMLElement>('.on-clock');
+    if (!card || !scoutingGrid) return;
+    const left = scoutingGrid.scrollLeft + card.getBoundingClientRect().left - scoutingGrid.getBoundingClientRect().left;
+    scoutingGrid.scrollTo({ left });
+    card.focus({ preventScroll: true });
+  }
 
   const isPreDraft = $derived(store.draftState.mode === 'pre-draft');
   const coaches = $derived(store.draftState.coaches);
@@ -187,10 +197,10 @@
 {@render tabs()}
 
 <div class="board-header" hidden={!board}>
-<section class="draft-header">
-  <div class="metric">
+<section class="draft-header" class:in-draft={!isPreDraft}>
+  <div class="metric" class:on-clock-metric={!!turn}>
     <div class="label">On the clock</div>
-    <div id="currentCoach" class="value">{currentCoachText}</div>
+    <div id="currentCoach" class="value" aria-live="polite">{currentCoachText}</div>
     <div id="currentPick" class="sub">{currentPickText}</div>
   </div>
   <div class="metric">
@@ -221,52 +231,65 @@
   </div>
 </section>
 
-<section id="scoutingSection" class="scouting" class:hidden={isPreDraft}>
+<section id="scoutingSection" class="scouting" class:hidden={isPreDraft} aria-labelledby="scoutingTitle">
   <div class="scouting-head">
     <div>
-      <strong>Coach scouting</strong>
-      <div class="muted">Budgets, rosters, needs, and turns.</div>
+      <h2 id="scoutingTitle">Coach scouting</h2>
+      <span id="scoutingCount" class="muted">{coaches.length} coaches · Snake order</span>
     </div>
-    <span id="scoutingCount" class="muted">{isPreDraft ? '' : `${coaches.length} coaches`}</span>
+    {#if turn}
+      <button type="button" class="btn small scout-jump" onclick={jumpToOnClock}>
+        Find {currentCoachText}
+      </button>
+    {/if}
   </div>
-  <div id="scoutingGrid" class="scouting-grid">
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll this named region.) -->
+  <div id="scoutingGrid" class="scouting-grid" role="region" aria-label="Coach cards" tabindex="0" bind:this={scoutingGrid}>
     {#each scoutingCards as card (card.coach.id)}
-      <article
-        class="scout-card"
-        class:you={card.isYou}
-        class:on-clock={card.onClock}
-        data-coach={card.coach.id}
-      >
-        <div class="scout-head">
-          <strong>{card.coach.name}</strong>
-          <span>#{card.index + 1}</span>
-        </div>
-        <div class="scout-budget">
-          {#if card.budgetStatus === 'unknown'}Budget unavailable{:else}<span>{card.budgetStatus === 'estimated' ? '≈' : ''}{card.left}</span> pts left{/if} <em>{card.ids.length}/{store.pickCount} picks</em>
-        </div>
-        <div class="scout-roster">
-          {#if card.ids.length}
-            {#each card.ids as id (id)}
-              <span class="tag">{store.dataById.get(id)?.n || id}</span>
-            {/each}
+      <article class="scout-card" class:you={card.isYou} class:on-clock={card.onClock}
+        aria-current={card.onClock ? 'step' : undefined} aria-label={card.coach.name}
+        tabindex="-1" data-coach={card.coach.id}>
+        <header class="scout-head">
+          <span class="scout-seat" title="Draft seat">#{card.index + 1}</span>
+          <h3>{card.coach.name}</h3>
+        </header>
+        <div class="scout-turn">
+          {#if card.onClock}
+            <span class="scout-status">On the clock</span>
+          {:else if card.next}
+            <span>Next: Round {card.next.round}</span>
           {:else}
-            <span class="muted">No picks yet</span>
+            <span>Draft complete</span>
+          {/if}
+          {#if card.isYou && card.coach.name.trim().toLowerCase() !== 'you'}<span class="scout-you">You</span>{/if}
+        </div>
+        <dl class="scout-stats">
+          <div><dt>Points left</dt><dd>{card.budgetStatus === 'unknown' ? 'Unknown' : (card.budgetStatus === 'estimated' ? '≈' : '') + card.left}</dd></div>
+          <div><dt>Roster</dt><dd>{card.ids.length}<small>/{store.pickCount}</small></dd></div>
+        </dl>
+        <div class="scout-last">
+          {#if card.last}
+            <SpriteIcon row={card.last} lazy />
+            <div><span>Latest pick</span><strong>{card.last.n}</strong></div>
+          {:else}
+            <span>No picks yet</span>
           {/if}
         </div>
-        <div class="scout-foot">
-          {card.last ? `Last: ${card.last.n}` : 'Waiting for first pick'}{card.next
-            ? ` · next R${card.next.round}`
-            : ''}
-        </div>
-        <div class="scout-roles">
-          {#if card.roles.length}
-            {#each card.roles.slice(0, 5) as role (role)}
-              <span class="tag">{roleLabel(role)}</span>
-            {/each}
-          {:else}
-            <span class="muted">Roles unknown</span>
-          {/if}
-        </div>
+        {#if card.ids.length}
+          <details class="scout-detail">
+            <summary aria-label={'Roster and roles for ' + card.coach.name}>Roster &amp; roles</summary>
+            <ul class="scout-roster" aria-label="Roster">
+              {#each card.ids as id (id)}<li>{store.dataById.get(id)?.n || id}</li>{/each}
+            </ul>
+            {#if card.roles.length}
+              <ul class="scout-roles" aria-label="Roles">
+                {#each card.roles as role (role)}<li class="tag">{roleLabel(role)}</li>{/each}
+              </ul>
+            {:else}
+              <div class="muted scout-no-roles">No role data</div>
+            {/if}
+          </details>
+        {/if}
       </article>
     {/each}
   </div>

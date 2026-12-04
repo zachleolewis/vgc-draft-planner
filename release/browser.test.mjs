@@ -12,7 +12,7 @@ const base = '/repository-name/';
 const files = (await fs.readdir(dist, { recursive: true, withFileTypes: true }))
   .filter((entry) => !entry.isDirectory())
   .map((entry) => path.relative(dist, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'));
-const allowed = /^(?:index\.html|assets\/(?:LICENSE\.md|NOTICES\.txt|[\w-]+\.(?:js|css)|sprites\/(?:pokemon|items)\/[a-z0-9-]+\.png))$/;
+const allowed = /^(?:index\.html|assets\/(?:LICENSE\.md|NOTICES\.txt|[\w-]+\.(?:js|css)|sprites\/(?:pokemon|items)\/[a-z0-9-]+\.png|favicon-[\w-]+\.svg))$/;
 assert.ok(
   files.every((name) => allowed.test(name)),
   'Unexpected file in Pages artifact'
@@ -39,7 +39,7 @@ for (const file of files.filter((name) => name.endsWith('.css'))) {
   }
 }
 assert.ok(fonts.length && fonts.every((hash) => hash === allowedFont), 'Unexpected font or missing local font');
-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.md': 'text/plain', '.txt': 'text/plain', '.png': 'image/png' };
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.md': 'text/plain', '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const server = createServer(async (req, res) => {
   const name = (req.url || '').slice(base.length) || 'index.html';
   if (!req.url?.startsWith(base) || !files.includes(name)) {
@@ -201,6 +201,61 @@ try {
     assert.deepEqual(failures, []);
     await page.close();
   }
+
+  for (const width of [2048, 1024, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: 940 } });
+    await page.goto(origin + base);
+    await page.waitForFunction(() => window.DATA?.length === 374);
+    const icon = await page.locator('link[rel="icon"]').evaluate(async (link) => {
+      const response = await fetch(link.href);
+      const img = new Image();
+      img.src = link.href;
+      await img.decode();
+      return { ok: response.ok, size: img.naturalWidth, content: await response.text() };
+    });
+    assert.ok(icon.ok && icon.size > 0 && /viewBox="0 0 32 32"/.test(icon.content));
+    await page.evaluate(() => {
+      const names = ['Rillaboom','Incineroar','Basculegion','Kingambit','Farigiraf','Regidrago','Froslass-Mega','Raichu-Mega-Y'];
+      const coaches = names.map((_, i) => ({ id: 'coach-'+i, name: i === 0 ? 'You' : i === 7 ? 'Coach 8 With A Longer Name' : 'Coach '+(i+1) }));
+      window.state = { ...window.defaultState(), mode: 'live', userIndex: 0, coaches,
+        picks: names.map((pokemonId, i) => {
+          const row = window.DATA_BY_ID.get(pokemonId);
+          return { round: 1, coachId: coaches[i].id, pokemonId, species: row.s, cost: row.c };
+        })
+      };
+    });
+    const grid = page.getByRole('region', { name: 'Coach cards' });
+    const active = grid.locator('[aria-current="step"]');
+    assert.equal(await grid.locator('article').count(), 8);
+    assert.match(await active.innerText(), /Coach 8 With A Longer Name.*On the clock/s);
+    assert.match(await page.locator('#currentPick').innerText(), /Round 2.*Pick 9 of 80/);
+    assert.equal(await grid.locator('details[open]').count(), 0);
+    if (width === 390) {
+      assert.ok(await grid.evaluate((el) => el.scrollWidth > el.clientWidth));
+      await page.getByRole('button', { name: 'Find Coach 8 With A Longer Name' }).click();
+      await page.waitForFunction(() => {
+        const e = document.querySelector('#scoutingGrid'), card = e.querySelector('.on-clock');
+        const a = e.getBoundingClientRect(), b = card.getBoundingClientRect();
+        return b.right <= a.right + 2 && b.left >= a.left - 2 && document.activeElement === card;
+      });
+    } else {
+      assert.ok(await grid.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    }
+    const canvas = grid.locator('article');
+    assert.ok(await canvas.evaluateAll((items) => items.every((el) => el.scrollWidth <= el.clientWidth + 1)));
+    if (process.env.VGC_POLISH_SCREENSHOTS) {
+      await page.locator('#scoutingSection').screenshot({ path: path.join(process.env.VGC_POLISH_SCREENSHOTS, 'ctcl-live-' + width + '.png') });
+    }
+    await active.locator('summary').click();
+    assert.equal(await active.getByRole('list', { name: 'Roster' }).getByRole('listitem').first().innerText(), 'Raichu-Mega-Y');
+    assert.ok(await active.getByRole('list', { name: 'Roles', exact: true }).getByRole('listitem').count());
+    const didPick = await page.evaluate(() => { window.selectMon('Garchomp'); return window.recordPick(); });
+    assert.equal(didPick, true);
+    assert.match(await active.innerText(), /Coach 7\b/);
+    assert.match(await page.locator('#currentPick').innerText(), /Pick 10 of 80/);
+    await page.close();
+  }
+
   console.log('Pages passed under ' + base + ' at desktop and mobile widths; persisted watch verified.');
 } finally {
   await browser?.close();
