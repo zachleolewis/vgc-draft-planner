@@ -27,7 +27,7 @@
 
 <div id="interestPoolList">
   {#if !entries.length}
-    <div class="empty">Flag picks in the Inspector to track 40–60 candidates.</div>
+    <div class="empty">Flag candidates in the Inspector.</div>
   {:else}
     {#each grouped as group (group.bucket)}
       <div class="pool-bucket">

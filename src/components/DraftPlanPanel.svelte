@@ -28,14 +28,14 @@
   const floor = $derived(pointsToFill(prices, slots));
   const candidate = $derived.by(() => {
     if (!selected) return null;
-    if (budgetStatus === 'unknown') return { error: 'A historical acquisition price is missing. The available budget cannot be verified.', points: null, reserve: null, roster };
+    if (budgetStatus === 'unknown') return { error: 'Budget unknown: a past price is missing.', points: null, reserve: null, roster };
     const current = roster.filter(row => row.id !== swap?.id);
     if (!pricedDraftOption(selected)) return { error: 'This form is not draftable.', points: null, reserve: null, roster: current };
-    if (swap?.id === selected.id) return { error: 'Choose a different Pokémon to test the swap.', points: null, reserve: null, roster: current };
+    if (swap?.id === selected.id) return { error: 'Choose a different Pokémon.', points: null, reserve: null, roster: current };
     const otherTaken = swap ? new Set([...taken].filter(species => species !== swap.s)) : taken;
     if (otherTaken.has(selected.s)) return { error: 'Species already rostered.', points: null, reserve: null, roster: current };
     const spotsAfter = slots + Number(Boolean(swap)) - 1;
-    if (spotsAfter < 0) return { error: 'Roster full. Choose a Pokémon to replace.', points: null, reserve: null, roster: current };
+    if (spotsAfter < 0) return { error: 'Roster full. Choose a replacement.', points: null, reserve: null, roster: current };
     const after = remaining + (swap?.c ?? 0) - selected.c;
     return { error: '', points: after, reserve: pointsToFill(swap ? completionPrices(store.data, otherTaken) : prices, spotsAfter, selected.s), roster: [...current, selected] };
   });
@@ -60,7 +60,7 @@
     const setters = rows.filter(row => roleMatches(row, setter));
     const payoffs = rows.filter(row => roleMatches(row, payoff));
     if (setters.some(a => payoffs.some(b => formsCanPair(a, b)))) return 'Setter + partner';
-    if (setters.some(a => payoffs.some(b => a.s !== b.s))) return 'Listed forms need separate Mega Evolutions';
+    if (setters.some(a => payoffs.some(b => a.s !== b.s))) return 'These forms Mega Evolve separately';
     if (setters.length && payoffs.length) return 'Both on one species';
     if (setters.length) return 'Setter only';
     if (payoffs.length) return 'Payoff only';
@@ -89,18 +89,18 @@
   <p class="budget-line">
     {#if budgetStatus === 'unknown'}Budget unavailable: past pick price unknown.
     {:else if !slots}Roster filled.
-    {:else if floor == null}Too few legal species left to fill the roster.
+    {:else if floor == null}Too few eligible species left.
     {:else if floor > remaining}Cheapest completion costs {floor}p, {floor - remaining}p over the remaining budget.
     {:else}Reserve at least <strong>{floor}p</strong> to fill the open slots. <strong>{remaining - floor}p</strong> above that floor.
     {/if}
   </p>
-  {#if budgetStatus === 'estimated'}<p class="muted">Some older prices use the earliest available catalog.</p>{/if}
-  <p class="muted">Uses available, priced species. Future picks and role goals may change what fits.</p>
+  {#if budgetStatus === 'estimated'}<p class="muted">Some old prices are estimates.</p>{/if}
+  <p class="muted">Uses today’s priced pool, before future picks or role goals.</p>
 
   <section class="work-card" aria-label="Try a pick">
     <h3>Try a pick</h3>
     {#if !selected}
-      <p class="muted">Select a Pokémon to preview its roster impact. No pick is recorded.</p>
+      <p class="muted">Select a Pokémon to preview. No pick recorded.</p>
     {:else}
       <strong>{selected.n} {selected.c == null ? '' : '· ' + selected.c + 'p'}</strong>
       {#if planning && roster.length}
@@ -138,7 +138,7 @@
 
   <details class="work-card">
     <summary>Team modes</summary>
-    <p class="muted">Optional modes. Roles may come from different builds.</p>
+    <p class="muted">Roles may use different builds.</p>
     <dl>
       {#each modes as mode (mode.name)}
         <div><dt>{mode.name}</dt><dd>{modeState(roster, mode.setter, mode.payoff)}
@@ -151,7 +151,7 @@
 
   <section class="work-card" aria-label="Role goals">
     <h3>Role goals</h3>
-    {#if !goalStatus.length}<p class="muted">Use Edit goals to choose which roles trigger alerts.</p>{/if}
+    {#if !goalStatus.length}<p class="muted">Edit goals to set alerts.</p>{/if}
     {#each goalStatus as goal (goal.role)}
       <div class="goal-row">
         <span>{roleLabel(goal.role)}</span>
@@ -177,7 +177,7 @@
         {:else}<p class="muted">No priced match fits your slots and points.</p>{/if}
       {/if}
     {/each}
-    <p class="muted">Counts unique species you can afford and still fill the roster. Roles may require different sets.</p>
+    <p class="muted">Counts affordable species that leave a full roster possible. Roles may need different builds.</p>
     <details><summary>Edit goals</summary><RoleChecklistPanel section="roles" /></details>
   </section>
 

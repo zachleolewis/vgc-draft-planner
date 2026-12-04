@@ -7,9 +7,9 @@
 
 <div id="rosterList">
   {#if budgetStatus === 'estimated'}
-    <p class="help">Spend estimated: a past free agent uses the earliest available catalog price.</p>
+    <p class="help">Estimated spend: a past free agent uses catalog pricing.</p>
   {:else if budgetStatus === 'unknown'}
-    <p class="help">Budget unavailable: a past pick’s price is unknown, not zero.</p>
+    <p class="help">Budget unknown: a past price is missing.</p>
   {/if}
   {#each slots as i (i)}
     {@const id = store.userRoster[i]}

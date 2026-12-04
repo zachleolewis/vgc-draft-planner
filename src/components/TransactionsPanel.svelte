@@ -54,7 +54,7 @@
     if (!completedAt) return 'Available after the draft.';
     const elapsed = nowMs - Date.parse(completedAt);
     const ms = Math.max(0, 24 * 60 * 60 * 1000 - (Number.isFinite(elapsed) ? elapsed : 0));
-    if (!ms) return 'Grace period ended. Record moves once effective.';
+    if (!ms) return 'Grace ended. Record only effective moves.';
     const h = Math.floor(ms / 3600000);
     const m = Math.floor((ms % 3600000) / 60000);
     return `Grace window: ${h}h ${m}m remaining`;
@@ -78,7 +78,7 @@
 
 <div id="graceInline" class="help">{graceInlineText}</div>
 {#if phase === 'season'}
-  <p class="help">Agreements start next week. Free-agent agreements close after Week 6. Recording an effective move changes ownership immediately.</p>
+  <p class="help">Agreements start next week. Free agents close after Week 6. Recording an effective move changes ownership now.</p>
   <label>Agreement week <input type="number" min="1" step="1" bind:value={agreementWeek} /></label>
   <label><input type="checkbox" bind:checked={effective} /> This move is already effective</label>
 {/if}

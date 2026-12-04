@@ -323,14 +323,14 @@
   <div class="dialog-body" id="wikiBody">
     {#if !wikiDex}
       {#if !store.ready && !store.initError}
-        <div class="empty" role="status">Loading Pokédex, Moves, Abilities &amp; Items.</div>
+        <div class="empty" role="status">Loading Wiki…</div>
       {:else}
         <div class="empty wiki-load-state">
-          <p role="status">{store.wikiLoading ? 'Loading Wiki…' : 'Wiki data could not be loaded.'}</p>
+          <p role="status">{store.wikiLoading ? 'Loading Wiki…' : 'Wiki unavailable.'}</p>
           {#if store.canRetryWiki}
             <button type="button" class="btn small" aria-disabled={store.wikiLoading} onclick={retryWiki}>Retry Wiki</button>
           {:else}
-            <p>Open an offline copy that includes Wiki data.</p>
+            <p>Use an offline copy with Wiki data.</p>
           {/if}
         </div>
       {/if}
@@ -383,7 +383,7 @@
                   {/each}
                 </div>
                 {:else}
-                  <p role="status">No matches across the Wiki.</p>
+                  <p role="status">No Wiki matches.</p>
                 {/if}
               </div>
             {/if}
@@ -529,9 +529,9 @@
                 <h4 id="wiki-competitive-title">Competitive evidence</h4>
                 <div class="wiki-usage-stats"><PokemonUsageStats row={mon} /></div>
                 {#if loadingDetail}
-                  <p class="muted" role="status">Loading competitive evidence...</p>
+                  <p class="muted" role="status">Loading evidence…</p>
                 {:else if !showRanked}
-                  <p class="muted">Tournament data omits moves and spreads. Choose Both or Ranked only.</p>
+                  <p class="muted ui-note">Moves and spreads: use Both or Ranked only.</p>
                 {:else if mon.mv?.some(m => allowMove(m.name)) || mon.sdm?.some(m => allowMove(m.name)) || mon.sp?.length || mon.ts}
                   <div class="ev-threshold">
                     <label for="wiki-ev-min-pct" class="muted">Minimum observed usage</label>
@@ -548,9 +548,9 @@
                       onMove={(name, key) => openEntry('move', name, 'common-' + key)} />
                     <RankedSetEvidence row={mon} evMinPct={store.evidenceMinPct} kind="spreads" compact />
                   </div>
-                  <p class="muted wiki-evidence-note">Ranked snapshots may differ. Usage doesn’t prove Reg M-D legality.</p>
+                  <p class="muted wiki-evidence-note ui-note">Ranked snapshots differ. Usage ≠ M-D legality.</p>
                 {:else}
-                  <p class="muted">No ranked move or spread data for this form.</p>
+                  <p class="muted">No ranked moves or spreads.</p>
                 {/if}
               </section>
               <div class="wiki-pokemon-coverage">{#key mon.id}<TypingCoverage row={mon} wikiDex={wikiDex} moveIds={learnset.map(move => move.id)} abilityNames={abilities} />{/key}</div>
@@ -647,7 +647,7 @@
                   </button>
                 {/each}
               {:else}
-                <div class="empty">No Pokémon match these filters.</div>
+                <div class="empty">No Pokémon match.</div>
               {/if}
             </div>
           {/if}

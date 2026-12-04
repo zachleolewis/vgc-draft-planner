@@ -38,7 +38,7 @@
   );
   const currentPickText = $derived(
     isPreDraft
-      ? 'Plan before the draft starts.'
+      ? 'Pre-draft'
       : turn
         ? `Round ${turn.round} · Pick ${picks.length + 1} of ${coaches.length * store.pickCount}`
         : done

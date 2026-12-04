@@ -675,7 +675,7 @@
       {/if}
     </article>
   {:else}
-    <div class="empty">No Pokémon match these filters.</div>
+    <div class="empty">No Pokémon match.</div>
   {/each}
 </div>
 
@@ -700,7 +700,7 @@
         </button>
       {/each}
     {:else}
-      <span class="muted">No excluded Unknown-tier forms.</span>
+      <span class="muted">No unranked forms.</span>
     {/if}
   </div>
 </details>

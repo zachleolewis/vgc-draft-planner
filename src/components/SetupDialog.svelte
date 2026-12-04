@@ -45,7 +45,7 @@
         exportFullBackup(store.draftState, store.savedViews, store.layoutState, store.viewPreferences)
       );
     } catch {
-      setupError = 'Recovery copy failed. Current draft unchanged.';
+      setupError = 'Backup failed. Draft unchanged.';
       pending = null;
       return;
     }
@@ -112,7 +112,7 @@
       return;
     }
     if (coachNames.length !== count) {
-      setupError = 'Coach fields out of sync. Reopen Setup.';
+      setupError = 'Coach list changed. Reopen Setup.';
       return;
     }
     const clean = coachNames.map((n, i) => n.trim() || (i === 0 ? 'You' : `Coach ${i + 1}`));
@@ -133,7 +133,7 @@
           after:
             'Live draft · ' + clean.length + ' coaches · your seat ' + (position + 1) + ' · 0 recorded picks',
           detail:
-            'Replaces coach order. Clears picks, history, roster moves, and Battle Six. Keeps your planned roster, role lists, Draft Flow, and notes.',
+            'Replaces coach order; clears picks, history, moves, and Battle Six. Keeps plan, roles, Flow, and notes.',
         },
       };
       void tick().then(() => dialogEl?.querySelector<HTMLElement>('.recovery-title')?.focus());
@@ -165,8 +165,7 @@
 
     <div class="dialog-body">
       <p class="help">
-        This draft uses {store.pointCap} points, {store.pickCount} picks per coach, and no duplicate
-        species. Regional variants and Mega forms share their base species for duplicate checks.
+        {store.pointCap} points · {store.pickCount} picks per coach · one pick per species, including regional and Mega forms.
       </p>
 
       {#if pending}<ReplacementReview review={pending.review} onCancel={cancelReview} onConfirm={confirmStart} />{:else}
@@ -215,7 +214,7 @@
         <strong>Round 1 order</strong>
         <ol>{#each order.slice(0,16) as name, i (i)}<li>{name}{i===userPosition-1?' (you)':''}</li>{/each}</ol>
         {#if order.length>16}<span>… and {order.length-16} more</span>{/if}
-        <p class="help">Round 2 reverses order. Your first two picks: {userPosition} and {2*clampedCount-userPosition+1}.</p>
+        <p class="help">Snake order. Your first two picks: {userPosition} and {2*clampedCount-userPosition+1}.</p>
       </section>{/if}
       <div id="setupError" class="error" role="alert">{setupError}</div>
     </div>

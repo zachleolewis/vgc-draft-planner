@@ -22,7 +22,7 @@
 <div id="liveAssistant" class="live-desk">
   {#if store.draftState.mode !== 'live'}
     <section aria-label="Live draft not started">
-      <p>Your turn and the next pick appear when the draft starts.</p>
+      <p>Start the draft to see turns.</p>
       <button type="button" class="btn small" onclick={() => { store.dialogs.setup = true; }}>Set up live draft</button>
     </section>
   {:else}
@@ -42,7 +42,7 @@
           {#if turn && nextMine}
             <dd>Round {nextMine.round} · Pick {nextMine.pick}</dd>
             <dd class="muted">
-              {nextMine.intervening === 0 ? 'Back-to-back with this pick' : nextMine.intervening + (nextMine.intervening === 1 ? ' pick before yours' : ' picks before yours')}
+              {nextMine.intervening === 0 ? 'Back-to-back pick' : nextMine.intervening + (nextMine.intervening === 1 ? ' pick before yours' : ' picks before yours')}
             </dd>
           {:else}<dd>{turn ? 'No turns left' : 'All picks recorded'}</dd>{/if}
         </div>

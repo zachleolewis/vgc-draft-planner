@@ -57,7 +57,7 @@
     <label class="stack">Choose a round and path<input type="search" placeholder="Search by round or Pokémon" bind:this={destinationSearch} bind:value={query} /></label>
     <div class="dest-list" aria-label="Matching destinations" role="group">
       {#each options as d (destKey(d))}<button class="btn small match" type="button" onclick={()=>choose(d)}>{label(d)}</button>
-      {:else}<p>No matches. Try a round number or choose on the map.</p>{/each}
+      {:else}<p>Try a round number or the map.</p>{/each}
     </div>
     <details bind:open={buildOpen}><summary>Build a path pick by pick</summary>
       {#if buildOpen}<div class="walk">
@@ -65,11 +65,11 @@
         <div class="copy-actions"><button type="button" class="btn small" onclick={()=>choose({path:[...buildPath],round:buildRound})}>Use this Round {buildRound} path</button>
         {#if buildPath.length}<button type="button" class="btn small" onclick={()=>advance()}>Back one pick</button>{/if}</div>
         {#if buildRound<store.pickCount}<label class="stack">Continue after a Round {buildRound} choice<input type="search" placeholder="Filter this round’s choices" bind:value={buildSearch} /></label>
-          <div class="dest-list">{#each siblings as id (id)}<button type="button" class="btn small match" onclick={()=>advance(id)}>{name(id)}</button>{:else}<span class="hint">{buildSearch?'No matching choices.':'No priorities yet. Select this path to add them.'}</span>{/each}</div>
+          <div class="dest-list">{#each siblings as id (id)}<button type="button" class="btn small match" onclick={()=>advance(id)}>{name(id)}</button>{:else}<span class="hint">{buildSearch?'No matching choices.':'Select this path to add priorities.'}</span>{/each}</div>
         {/if}
       </div>{/if}
     </details>
-    <p class="hint">Paths without overrides use shared priorities. Select a branch on the map to override it.</p>
+    <p class="hint">Paths inherit shared priorities. Select a branch to override.</p>
   {:else}
     <div class="scope-line"><span><small>Add to</small><strong>{label(dest)}</strong></span><button type="button" class="btn small" onclick={()=>{changing=true;void tick().then(()=>destinationSearch?.focus());}}>Change destination</button></div>
   {/if}
@@ -79,15 +79,15 @@
       {#each sourceNames as r (r)}<option value={r}>{roleLabel(r)} ({chains[r]?.length??0})</option>{/each}
     </select>
   </label>
-  {#if !sourceNames.length}<p class="hint">Save a Pokémon to a role on the Board, or cancel and add a named pick here.</p>{/if}
+  {#if !sourceNames.length}<p class="hint">Save a Board role or add a named pick here.</p>{/if}
   {#if dest && !changing && preview}
     <div class="stays"><strong>Stays first</strong>
       {#if !preview.current.options.length}<span class="hint">No priorities yet.</span>{/if}
       {#each preview.current.options as o,i (o.id)}<div><span class="rank">{dest.round}-{i+1}</span> {labelOpt(o)}</div>{/each}
     </div>
-    {#if dest.path.length&&!preview.current.isOverride}<p class="scope-note">Sets priorities for this branch only.</p>
+    {#if dest.path.length&&!preview.current.isOverride}<p class="scope-note">This branch only.</p>
     {:else if !dest.path.length&&dest.round>1}<p class="scope-note">Editing shared Round {dest.round} defaults. Custom branches keep their own order.</p>{/if}
-    {#if dest.round>dest.path.length+1}<p class="hint">Availability depends on the prior picks shown.</p>{/if}
+    {#if dest.round>dest.path.length+1}<p class="hint">Availability uses picks shown.</p>{/if}
     <fieldset><legend>Add next, in role-list order</legend>
       {#each preview.candidates as c (c.id)}
         {@const row=store.dataById.get(c.id)}
@@ -104,7 +104,7 @@
         </label>
       {:else}<p class="hint">Empty list. Choose another role.</p>{/each}
     </fieldset>
-    {#if stale}<p class="scope-note">List, branch, or draft changed. Review again before adding.</p><button type="button" class="btn small" onclick={()=>{refresh();status='Preview refreshed.';}}>Refresh preview</button>{/if}
+    {#if stale}<p class="scope-note">List, branch, or draft changed. Review again.</p><button type="button" class="btn small" onclick={()=>{refresh();status='Preview refreshed.';}}>Refresh preview</button>{/if}
     <span class="scope-label">{label(dest)}</span>
   {/if}
   <div class="copy-actions">

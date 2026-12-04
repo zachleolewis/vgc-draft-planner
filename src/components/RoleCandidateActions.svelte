@@ -39,7 +39,7 @@
           : evidence?.kind === 'submitted' ? share?.rare ? 2 : 1 : entry ? 3 : 4;
         const namedRole = entry && normWiki(entry.role) !== normWiki(role) ? roleLabel(entry.role) + ': ' : '';
         const note = share ? namedRole + share.count + '/' + share.sample + ' builds · ' + share.percent
-          : evidence?.kind === 'submitted' ? 'Submitted builds; count unavailable'
+          : evidence?.kind === 'submitted' ? 'Submitted; count unknown'
           : evidence?.kind === 'capability' ? 'Capability only'
           : entry ? 'Catalog or custom role'
           : baseline.includes(role) ? 'No set evidence' : '';
@@ -89,7 +89,7 @@
 {#if mode === 'edit'}
   <section class="membership-editor" id={uid + '-edit'} aria-label={'Role memberships for ' + name}>
     <div class="editor-heading">
-      <div><strong>{name}’s roles</strong><p>Keep the roles you want. New entries go last.</p></div>
+      <div><strong>{name}’s roles</strong><p>New roles go last.</p></div>
       <span>{checked.length} selected</span>
     </div>
     <label for={uid + '-query'}>Filter roles</label>
@@ -115,13 +115,13 @@
       {:else}<p class="none">No matching roles.</p>{/each}
     </div>
     {#if !checked.length}<p class="membership-warning">{independentlySaved
-      ? 'No roles? It stays on Watchlist.'
-      : 'No roles? It leaves your saved candidates.'}</p>{/if}
+      ? 'No roles: stays watched.'
+      : 'No roles: removed from saved picks.'}</p>{/if}
   </section>
 {:else if mode === 'confirm'}
   <div class="removal" role="group" aria-label={'Confirm removal of ' + name}>
     <strong>Remove {name} from all saved candidates?</strong>
-    <p>Clears roles, watch, and interest only. Draft Flow, roster, and Compare stay unchanged.</p>
+    <p>Clears only role, watch, and interest flags.</p>
     <div class="confirm-actions">
       <button type="button" class="btn small" onclick={keep} bind:this={cancelRemove}>Keep candidate</button>
       <button type="button" class="btn small danger" onclick={remove}>Confirm removal</button>

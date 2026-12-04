@@ -93,7 +93,7 @@
 
   function buildTakeaway(mon: CompactRow): string {
     if (mon.cf === 'Unknown') {
-      return 'Not scored: confirmation or competitive data missing.';
+      return 'Unscored: eligibility or evidence missing.';
     }
     const parts: string[] = [];
     const surplus = store.scoreFor(mon.id, 'surplus');
@@ -146,10 +146,20 @@
     const ranked = evidenceSources.find(source => source.source === 'Ranked');
     const tournament = evidenceSources.find(source => source.source === 'Tournament');
     if (store.draftState.lens === 'combined' && ranked && tournament && tournament.m == null && tournament.p == null) {
-      return ranked.m != null || ranked.p != null ? 'Ranked only. No verified tournament data.' : 'No verified data for this form.';
+      return ranked.m != null || ranked.p != null ? 'Score uses ranked data only.' : 'No verified score data.';
     }
     return '';
   });
+  const shortEvidenceStatus: Readonly<Record<string, string>> = {
+    'No verified current-format tournaments': 'None verified',
+    'No exact-form tournament sample': 'No exact-form sample',
+    'Current ranked outcomes; historical usage': 'Current results; older usage',
+    'Current-format ranked sample': 'Current sample',
+    'Historical ranked context': 'Historical',
+    'Ladder rank; sample not disclosed': 'Rank only',
+    'Observed tournament usage': 'Usage observed',
+    'Measured zero usage': '0% observed usage',
+  };
   const showRanked = $derived(store.draftState.lens !== 'tournament');
   const showTournament = $derived(store.draftState.lens !== 'smogon');
   const tournamentSources = $derived([
@@ -332,7 +342,7 @@
 
 <div id="inspector" data-selected-id={row?.id ?? ''}>
   {#if !row}
-    <div class="empty">Select a Pokémon from the board.</div>
+    <div class="empty">Select a Pokémon.</div>
   {:else}
     {#key row.id}
       <div class="detail-hero">
@@ -407,7 +417,7 @@
         {#if !profile.length}
           <div class="muted">No role data available.</div>
         {:else}
-          <p class="role-legend muted">Build counts come from submissions. Capability shows legal tools, not usage.</p>
+          <p class="role-legend muted ui-note">Build counts are observed. Capability is possible.</p>
           <div class="scouting-role-groups">
             {#each groupedProfile as [group, entries] (group)}
               <details class="scouting-role-group" open>
@@ -445,7 +455,7 @@
           <div class="v">{surplusBadge}</div>
         </div>
         <div class="detail-cell">
-          <div class="k">Ranked baseline · Value evidence</div>
+          <div class="k">Ranked value evidence</div>
           <div class="v">{valueStatus(row, store.computed)}</div>
         </div>
         <div class="detail-cell" title="Confidence reflects ranked sample size and usage reliability">
@@ -469,11 +479,11 @@
 
       {#if !baseStats && !abilities.length && !learnset.length}
         {#if !store.wikiDex}
-          <div class="muted" style="margin-top:6px">Loading Pokédex &amp; learnset…</div>
+          <div class="muted" style="margin-top:6px">Loading Pokédex…</div>
         {/if}
       {:else}
         <details class="evidence-panel" open>
-          <summary>Base stats, speed &amp; abilities</summary>
+          <summary>Stats, speed &amp; abilities</summary>
           {#if baseStats}
             <div class="wiki-stats">
               {#each baseStats as val, i (STAT_LABELS[i])}
@@ -533,29 +543,49 @@
       {/if}
 
       {#if !row._evLoaded && !isOfflineBundle}
-        <div class="muted" style="margin-top:6px">Loading competitive evidence...</div>
+        <div class="muted" style="margin-top:6px">Loading evidence…</div>
       {:else}
         <details class="evidence-panel" data-evidence-panel open>
           <summary>Competitive evidence</summary>
-          {#if showTournament}
-            <p class="evidence-caveat">
-              Tournament data covers team usage and set results only.
+          {#if evidenceSources.some(source => source.evidenceStatus)}
+            <ul class="evidence-brief" aria-label="Evidence at a glance">
               {#each evidenceSources as source (source.source)}
-                {#if source.evidenceStatus}<br /><strong>{source.source}:</strong> {source.evidenceStatus}.{#if source.evidenceNote} {source.evidenceNote}{/if}{/if}
-              {/each}
-              {#if tournamentSources.some(([, snapshot]) => snapshot)}<br /><strong>Stored snapshots</strong> (may include historical context):{/if}
-              {#each tournamentSources as [name, snapshot] (name)}
-                {#if snapshot}
-                  <br />{name} · {snapshot.format || 'regulation unconfirmed'}{snapshot.teams != null ? ` · ${fmtSample(snapshot.teams)} teams` : ''}
+                {#if source.evidenceStatus}
+                  <li title={source.evidenceStatus}>{source.source}: <strong>{shortEvidenceStatus[source.evidenceStatus] ?? source.evidenceStatus}{source.evidenceNote?.startsWith('Base/Mega family aggregate') ? ' · family' : ''}</strong></li>
                 {/if}
               {/each}
-            </p>
+            </ul>
+            <details class="evidence-sources ui-note">
+              <summary>Sources &amp; scope</summary>
+              <ul>
+                {#each evidenceSources as source (source.source)}
+                  {#if source.evidenceStatus}
+                    <li><strong>{source.source}:</strong> {source.evidenceStatus}{source.evidenceNote ? '. ' + source.evidenceNote : ''}</li>
+                  {/if}
+                {/each}
+              </ul>
+              {#if showTournament}
+                <p>Team usage and set results only. Historical or unverified events are not current-format results.</p>
+                {#if tournamentSources.some(([, snapshot]) => snapshot)}
+                  <p><strong>Stored snapshots</strong> (may be historical)</p>
+                  <ul>
+                    {#each tournamentSources as [name, snapshot] (name)}
+                      {#if snapshot}
+                        <li>{name} · {snapshot.format || 'regulation unconfirmed'}{snapshot.teams != null ? ` · ${fmtSample(snapshot.teams)} teams` : ''}</li>
+                      {/if}
+                    {/each}
+                  </ul>
+                {/if}
+              {/if}
+              {#if showRanked}<p>Ranked usage and win rates may use different snapshots.</p>{/if}
+            </details>
           {/if}
           {#if showRanked && hasEvidenceBlocks}
             <div class="ev-threshold">
-              <label for="evMinPct" class="muted">Minimum observed usage</label>
+              <label for="evMinPct" class="muted">Min. usage</label>
               <select
                 id="evMinPct"
+                aria-label="Minimum observed usage"
                 value={String(evMinPct)}
                 onchange={e => {
                   store.evidenceMinPct = Number(e.currentTarget.value) || 0;
@@ -653,7 +683,7 @@
 
               {#if row.tm8?.length || row.sdp?.length || row.tt || row.cp}
                 <div class="evidence-item">
-                  <div class="k">Partners (correlation, not synergy)</div>
+                  <div class="k" title="Co-usage does not prove synergy">Observed partners</div>
                   <div class="v">
                     {#if partnerEvidence.length}
                       {#each partnerEvidence.slice(0, 12) as partner (partner.key)}
@@ -666,7 +696,7 @@
                       {#if row.tt}<div>Observed: {row.tt}</div>{/if}
                       {#if row.cp}<div>Team win: {row.cp}</div>{/if}
                     {:else}
-                      <span class="muted">No partners meet the usage threshold.</span>
+                      <span class="muted">No partners meet min. usage.</span>
                     {/if}
                   </div>
                 </div>
@@ -697,7 +727,7 @@
               {#if row.mcov || row.u != null || (Array.isArray(row.vc) && row.vc[1] != null)}
                 {@const vcPct = Array.isArray(row.vc) && row.vc[1] != null ? clampPct(row.vc[1]) : null}
                 <div class="evidence-item">
-                  <div class="k">Ranked viability &amp; snapshot provenance</div>
+                  <div class="k">Ranked viability</div>
                   <div class="v">
                     {#if vcPct != null && row.vc}
                       <div class="bar-row">
@@ -727,13 +757,9 @@
               {/if}
             </div>
           {:else if showRanked}
-            <div class="evidence-empty">No ranked moveset evidence for this form.</div>
+            <div class="evidence-empty">No ranked movesets.</div>
           {/if}
 
-          <p class="evidence-caveat">
-            Dates and regulations may differ. Tournament sets and ranked battles stay separate.
-            {#if showRanked}Ranked usage and win rates may come from different snapshots.{/if}
-          </p>
           {#if showRanked && (showdownUrl || smogonUrl)}
             <div class="evidence-links">
               {#if showdownUrl}
@@ -751,7 +777,7 @@
       <details class="evidence-panel" data-live-panel data-pokemon={row.id}>
         <summary>Refresh ranked battle data</summary>
         <p class="help">
-          Fetch this Pokémon’s ChampionsBattleData. Cached here for 30 minutes.
+          Champions Battle Data · 30-minute cache
         </p>
         <div class="live-controls">
           <div class="field">
@@ -805,11 +831,11 @@
               {/each}
             {:else}
               <div class="evidence-empty">
-                No battles returned. The source may not list this form.
+                No battles returned for this form.
               </div>
             {/if}
             <p class="evidence-caveat">
-              Shared usage doesn’t prove synergy or Reg M-D legality.
+              Co-usage ≠ synergy or M-D legality.
             </p>
           {/if}
         </div>
@@ -817,7 +843,7 @@
           Battle data provided by
           <a href="https://championsbattledata.com/" target="_blank" rel="noopener noreferrer">
             Pokémon Champions Battle Data
-          </a>. One Pokémon per lookup; no bulk mirroring. Check the season before using this as M-D evidence.
+          </a>. One Pokémon per lookup. Check the season for M-D evidence.
         </p>
       </details>
       {/if}

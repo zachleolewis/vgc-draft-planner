@@ -57,9 +57,9 @@
     const raw = name.trim();
     const builtIn = store.defaultRoles.find((role) => role.toLowerCase() === raw.toLowerCase());
     const next = normalizeRoleRules([{ name: builtIn ?? raw, mode, conditions }])[0];
-    if (!next) { error = 'Enter a valid name and fill in every condition.'; return; }
+    if (!next) { error = 'Enter a valid name and complete each condition.'; return; }
     if (rules.some((rule) => rule.name !== editing && rule.name.toLowerCase() === next.name.toLowerCase())) {
-      error = 'That role already has a rule. Edit the saved rule instead.';
+      error = 'Rule exists. Edit the saved rule.';
       return;
     }
     if (!editing && rules.length >= 45) { error = 'This plan already has 45 role rules.'; return; }
@@ -75,7 +75,7 @@
 
 <section id="planRoles" aria-label="Roles for this draft plan">
   <h3>Roles for this draft plan</h3>
-  <p class="help">Use Champions moves, abilities, typing, and base stats. Pokémon can match multiple roles. Rules show possible roles, not usage. Matching a built-in name replaces its tags in this plan.</p>
+  <p class="help">Champions moves, abilities, typing, and base stats define possible roles, not usage. A built-in name replaces its tags for this plan.</p>
 
   <label class="role-search">Find a saved rule or preset
     <input class="input" type="search" bind:value={roleSearch} placeholder="Search by role or group" />
@@ -153,7 +153,7 @@
     <p class="help" id="roleRulePreview" aria-live="polite">
       {#if draft}
         {matches.length} draft-legal {matches.length === 1 ? 'match' : 'matches'}{matches.length ? ': ' + matches.slice(0, 6).map((row) => row.n).join(', ') + (matches.length > 6 ? ', …' : '') : ''}
-      {:else}Complete a condition to preview matches.{/if}
+      {:else}Complete a condition to preview.{/if}
     </p>
     {#if error}<p role="alert">{error}</p>{/if}
     <div class="rule-actions">

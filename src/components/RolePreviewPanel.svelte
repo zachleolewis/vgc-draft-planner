@@ -28,7 +28,7 @@
   <summary>Role evidence explorer</summary>
   {#if open}
     <div class="preview-body">
-      <p>Weather and terrain are separate, as are setters and beneficiaries. This explorer shows why a Pokémon qualifies without changing your picks or settings.</p>
+      <p class="ui-note">Separate weather, terrain, setters and payoffs. Preview only.</p>
       <div class="controls">
         <label>Draft job
           <select class="input" bind:value={roleId}>
@@ -48,22 +48,21 @@
       </div>
       <label class="toggle"><input type="checkbox" bind:checked={observedOnly} /> Submitted builds only</label>
       {#if !submittedRoleTeams && !previewSource.teams}
-        <p class="muted">This catalog has no submitted tournament builds.</p>
+        <p class="muted">No submitted tournament builds.</p>
       {:else if role.group === 'Offense'}
         <p class="muted">{submittedRoleTeams} complete submitted teams across
           {#each submittedRoleSources as source, index (source.url)}{index ? ', ' : ''}<a href={source.url} target="_blank" rel="noreferrer">{source.title}</a>{/each}.
-          Offensive labels describe registered movesets, not damage rolls or what was brought to battle. Missing labels mean no matching build was found.
-          Trick Room attacker requires a slow offensive build and a separate registered setter.</p>
+          Registered builds, not damage or play. Trick Room attackers need a slow offensive build and a separate setter.</p>
       {:else}
       <p class="muted"><a href={previewSource.url} target="_blank" rel="noreferrer">{previewSource.title}</a>:
-        {previewSource.teams} complete submitted teams. Counts describe registered builds, not what was played. Possible tools come from the Champions learnset and form catalog; a match isn’t proof of a full build.</p>
+        {previewSource.teams} complete submitted teams. Counts use registered builds. Dex tools are possible, not complete builds.</p>
       {/if}
       {#if selected && store.selectedRow}
         <div class="selection">
           <strong>{store.selectedRow.n}: {roleLabel(role.label)}</strong>
           {#if selected.count}<p>{selected.count}/{selected.sets} submitted builds · {selected.reasons.join(', ')}</p>
           {:else if selected.possible.length}<p>Possible tools · {selected.possible.join(', ')}</p>
-          {:else}<p>No matching evidence in this preview.</p>{/if}
+          {:else}<p>No matching evidence.</p>{/if}
           {#if otherObserved.length}
             <details>
               <summary>Other jobs on submitted builds</summary>
@@ -72,13 +71,13 @@
                   <li>{roleLabel(entry.label)}: {evidence.count}/{evidence.sets} · {evidence.reasons.join(', ')}</li>
                 {/each}
               </ul>
-              <p class="muted">These jobs may come from different builds.</p>
+              <p class="muted">Roles may use different builds.</p>
             </details>
           {/if}
         </div>
       {/if}
       <h3>Available candidates <span class="muted">({matches.length})</span></h3>
-      <p class="muted">Submitted builds first, then existing Balanced score. Already rostered species are excluded.</p>
+      <p class="muted">Submitted first, then Balanced. Excludes rostered species.</p>
       {#if matches.length}
         <ul aria-label="Available role alternatives">
           {#each matches as { row, evidence, score } (row.id)}
@@ -96,7 +95,7 @@
           {/each}
         </ul>
       {:else}
-        <p>No available candidates match this role and point limit. Missing evidence is not proof a Pokémon can’t do the job.</p>
+        <p>No match for this role and cap. Missing evidence doesn’t rule it out.</p>
       {/if}
     </div>
   {/if}

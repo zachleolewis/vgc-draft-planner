@@ -55,14 +55,14 @@
   function assignKey(key: ViewKey, ref: string) {
     const persisted = store.assignViewShortcut(key, ref);
     const target = entries.find(view => view.ref === ref);
-    message = !persisted ? 'Session only: browser storage unavailable.'
+    message = !persisted ? 'Session only: storage unavailable.'
       : target ? `Key ${key} now opens ${target.name}.` : `Key ${key} unassigned.`;
   }
 
   function restorePreset(ref: ViewRef, name: string) {
     const persisted = store.setBuiltinViewHidden(ref, false);
-    message = persisted ? `Restored ${name}. It can be assigned a shortcut again.`
-      : 'Session only: browser storage unavailable.';
+    message = persisted ? `Restored ${name}. Shortcut cleared.`
+      : 'Session only: storage unavailable.';
     if (!choice) choice = ref;
     void tick().then(() => choiceControl?.focus());
   }
@@ -109,7 +109,7 @@
       if (lastApplied === old.ref) lastApplied = null;
       choice = '';
       editMode = null;
-      message = persisted ? `Hid ${old.name}. Current board unchanged.` : 'Session only: browser storage unavailable.';
+      message = persisted ? `Hid ${old.name}. Current board unchanged.` : 'Session only: storage unavailable.';
       void tick().then(() => choiceControl?.focus());
       return;
     }
@@ -137,7 +137,7 @@
     error = '';
     message = result.persisted
       ? edit.type === 'delete' ? 'Deleted view. Current board unchanged.' : `Saved ${result.name}.`
-      : 'Session only: browser storage unavailable.';
+      : 'Session only: storage unavailable.';
     void tick().then(() => choiceControl?.focus());
   }
 
@@ -161,7 +161,7 @@
     <button type="button" class="btn small" onclick={() => dialog?.close()}>Close</button>
   </div>
   <div class="dialog-body views-body">
-    <p class="muted">Views change Board search, filters, and sort only.</p>
+    <p class="muted">Saves only Board search, filters, and sort.</p>
     <p class="current-view">Current board: <strong>{summary}</strong></p>
     <section class="view-library" aria-label="View library">
       <h4>View library</h4>
@@ -205,9 +205,9 @@
             <input id="board-view-name" bind:this={nameControl} bind:value={name} class="input"
               required maxlength={VIEW_NAME_LIMIT} autocomplete="off" />
           {:else if editMode === 'update'}
-            <p>Replace the saved filters in <strong>{selected?.name}</strong> with the current board filters?</p>
+            <p>Replace the saved filters in <strong>{selected?.name}</strong> with current filters?</p>
           {:else}
-            <p>{editMode === 'hide' ? 'Hide' : 'Delete'} <strong>{selected?.name}</strong>? Your current board filters won't change.</p>
+            <p>{editMode === 'hide' ? 'Hide' : 'Delete'} <strong>{selected?.name}</strong>? Board filters stay as they are.</p>
             {#if selectedKeys.length}
               <p class="muted">This clears {selectedKeys.length === 1 ? 'key' : 'keys'} {selectedKeys.join(', ')}.</p>
             {/if}
@@ -233,7 +233,7 @@
 
     <section class="view-workspace" aria-labelledby="view-shortcuts-title">
       <h4 id="view-shortcuts-title">Number shortcuts</h4>
-      <p class="muted">Assign number keys to views. Unassigned frees a key. Board only, outside text fields.</p>
+      <p class="muted">Number keys switch views on the Board, outside text fields.</p>
       <div class="shortcut-keys">
         {#each VIEW_KEYS as key (key)}
           <label class="shortcut-key">

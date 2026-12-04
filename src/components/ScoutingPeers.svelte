@@ -150,14 +150,12 @@
         {/if}
       {/if}
     {/if}
-    <p id="peer-method" class="muted">
-      Compares Balanced scores for legal, priced, unrostered Pokémon.
-      Similar cost means within ±{PEER_PRICE_WINDOW} point; shared-role results may include possible tools unless filtered to submitted builds.
-      Displayed ties don’t count. This doesn’t predict picks.
+    <p id="peer-method" class="muted ui-note">
+      Balanced scores for legal, priced, unrostered Pokémon. Similar cost: ±{PEER_PRICE_WINDOW} point. Shared roles may include Dex tools. Ties don’t count. Not a pick forecast.
     </p>
     {#if useEvidence && (scope === 'both' || scope === 'role')}
       <p class="muted" aria-live="polite">
-        All selected roles must appear on one submitted build.
+        All roles on one submitted build.
         {#if ownEvidence?.count}
           {row.n}: {ownEvidence.count}/{ownEvidence.sample} matching submitted builds.
         {:else}
@@ -166,7 +164,7 @@
       </p>
       <p class="muted">{submittedRoleTeams} complete sheets across
         {#each submittedRoleSources as source, index (source.url)}{index ? ', ' : ''}<a href={source.url} target="_blank" rel="noreferrer">{source.title}</a>{/each}.
-        No match doesn’t rule out the combination.</p>
+        No match ≠ impossible.</p>
     {/if}
     {#if report.score == null}
       <p class="muted">No comparable score for {row.n} in the current data.</p>

@@ -21,11 +21,11 @@
         if (event.data.error) error = 'Estimate unavailable.';
         else result = event.data.result;
       };
-      w.onerror = () => { error = 'Pick estimates are unavailable in this browser.'; };
+      w.onerror = () => { error = 'This browser can’t show odds.'; };
       worker = w;
       return () => w.terminate();
     } catch {
-      error = 'Pick estimates are unavailable in this browser.';
+      error = 'This browser can’t show odds.';
     }
   });
 
@@ -77,10 +77,10 @@
         </li>
       {/each}
     </ol>
-    <details class="about">
+    <details class="about ui-note">
       <summary>How these odds work</summary>
-      <p>The model compares strength, role fit and scarcity. It rules out picks that break the budget and weighs how strong a roster the remaining points can buy.</p>
-      <p>{#if result.intervening}{result.intervening} intervening picks · {result.completed}/{result.trials} simulated paths reached this turn.{:else}No intervening picks. Three modeled strategies are weighted equally.{/if} These odds aren’t calibrated to actual coach decisions. Other candidates aren’t shown.</p>
+      <p>Strength, role fit, scarcity, and what the remaining points can buy. Over-budget picks are excluded.</p>
+      <p>{#if result.intervening}{result.intervening} intervening picks · {result.completed}/{result.trials} paths reached this turn.{:else}On the clock. Three equally weighted strategies.{/if} Only the top three are shown.</p>
     </details>
   {/if}
 </div>

@@ -112,14 +112,14 @@
   <summary bind:this={summary} class="btn small">Save to role lists{savedRoles.length ? ' (' + savedRoles.length + ')' : ''}</summary>
   {#if open}
     <div class="role-picker-body">
-      <p>Choose one or more roles for <strong>{row.n}</strong>. Saving to a role turns on Watching.</p>
+      <p>Choose one or more roles for <strong>{row.n}</strong>. Role picks are watched.</p>
       {#if commonRoles.length}
         <div class="common-action">
           <button type="button" class="btn small" aria-disabled={!unsavedCommon.length}
             aria-describedby={id + '-common'} onclick={saveCommon}>
             {unsavedCommon.length ? 'Add ' + unsavedCommon.length + (unsavedCommon.length === 1 ? ' common role' : ' common roles') : 'Common roles already saved'}
           </button>
-          <small id={id + '-common'}>Each role needs ≥10 submitted builds and ≥50% of the sample.</small>
+          <small id={id + '-common'}>Common: ≥10 builds, ≥50% usage.</small>
         </div>
       {/if}
       <label for={id + '-search'}>Find a role list</label>

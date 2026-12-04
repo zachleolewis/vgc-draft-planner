@@ -47,7 +47,7 @@
         </div>
       {/each}
     </div>
-    <p class="muted">Base typing. Unlisted types deal 1×.</p>
+    <p class="muted">Base typing. Unlisted: 1×.</p>
   {:else}
     <p class="muted">Typing data unavailable.</p>
   {/if}
@@ -66,7 +66,7 @@
     <summary>Super-effective moves{attack?.rows.length ? ' (' + attack.rows.length + ' target types)' : ''}</summary>
     {#if attack?.rows.length}
       <p class="muted">
-        Single-type targets. STAB = move matches this form’s type.
+        Single types. STAB matches this form’s type.
       </p>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users must be able to scroll this region) -->
       <div class="coverage-table" role="region" aria-label="Move coverage by target type" tabindex="0">
@@ -108,9 +108,9 @@
         {/if}
       </p>
     {:else if attack}
-      <p class="muted">No standard super-effective attacks in this learnset snapshot.</p>
+      <p class="muted">No standard super-effective moves in this snapshot.</p>
     {:else}
-      <p class="muted">No Champions learnset for this form. Historical moves excluded.</p>
+      <p class="muted">No Champions learnset. Older moves excluded.</p>
     {/if}
   </details>
 </section>

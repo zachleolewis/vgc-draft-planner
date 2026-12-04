@@ -105,7 +105,7 @@
 
 <div id="bigBoard" class="big-board" class:hidden={!store.uiPrefs.bigBoard}>
   {#if store.uiPrefs.bigBoard}
-    <p class="board-guide muted">Uses Board filters and sort. Select a row to inspect. “Dex” shows a possible move or ability, not a submitted set.</p>
+    <p class="board-guide muted">Uses Board filters. Select a row to inspect. “Dex” means possible, not observed.</p>
     <RoleScope roles={store.bigBoardRoles} groups={roleGroups} bind:group={roleGroupFilter} bind:query={roleQuery} />
     {#if !roleBuckets.length}<p class="muted empty">No roles match your search.</p>{/if}
     {#each roleBuckets as bucket, index (bucket.role)}
@@ -193,7 +193,7 @@
             </table>
           </div>
         {:else}
-          <p class="muted empty">No candidates match these filters.</p>
+          <p class="muted empty">No matches.</p>
         {/if}
       </section>
     {/each}

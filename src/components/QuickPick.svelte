@@ -86,7 +86,7 @@
     <input id="quickPickInput" class="input" type="search" bind:this={searchField} bind:value={query}
       onkeydown={handleKey} oninput={() => { chosen = null; }} placeholder="Name or form" autocomplete="off" aria-describedby="quick-pick-help" />
   </label>
-  <p id="quick-pick-help" class="muted">Choose and record the exact form for {coach?.name ?? 'the coach on the clock'}.</p>
+  <p id="quick-pick-help" class="muted">Record the exact form for {coach?.name ?? 'the coach on the clock'}.</p>
   {#if options.length}
     <ul class="match-list" aria-label="Matching Pokémon">
       {#each options as {row} (row.id)}
@@ -107,7 +107,7 @@
       <div class="review-form"><SpriteIcon row={pickedOption} /><strong>{pickedOption.n} · {pickedOption.c == null ? 'Unpriced' : pickedOption.c + ' pts'}</strong></div>
       {#if reason}<p>{reason}</p>
       {:else if pickedOption.c != null}<p>{coach?.name} would have {remaining - pickedOption.c} pts left.</p>{/if}
-      {#if changedReview}<p>Draft or catalog changed. Review the pick again.</p>{/if}
+      {#if changedReview}<p>Draft or catalog changed. Review again.</p>{/if}
       </div>
       <div class="actions">
         <button type="button" class="btn small primary" disabled={Boolean(reason) || changedReview} onclick={record}>

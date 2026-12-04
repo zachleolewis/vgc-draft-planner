@@ -42,7 +42,7 @@
 {#if transactions.length}
   <section aria-label="Roster transaction history">
     <h3>Roster transactions</h3>
-    <p class="muted">Post-draft moves. Original picks stay unchanged.</p>
+    <p class="muted">Post-draft moves. Picks stay unchanged.</p>
     <ol class="pick-history" reversed>
       {#each transactions as tx, index (`${tx.at}-${index}`)}
         <li>

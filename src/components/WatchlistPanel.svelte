@@ -33,7 +33,7 @@
       </div>
     {/each}
   {:else}
-    <div class="empty">Watch a Pokémon on the Board to add it.</div>
+    <div class="empty">Watch a Board Pokémon to add it.</div>
   {/if}
 </div>
 

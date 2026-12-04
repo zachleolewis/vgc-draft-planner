@@ -11,7 +11,7 @@
   <h3 class="recovery-title" tabindex="-1">{review.title}</h3>
   <dl><div><dt>Before</dt><dd>{review.before}</dd></div><div><dt>After</dt><dd>{review.after}</dd></div></dl>
   <p>{review.detail}</p>
-  <p class="help">A browser recovery copy is required before replacing.</p>
+  <p class="help">Replacement requires a recovery copy.</p>
   <div class="actions"><button class="btn small" type="button" onclick={onCancel} disabled={busy}>Cancel</button>
     <button class="btn small danger" type="button" onclick={onConfirm} disabled={busy}>{busy ? 'Checking…' : review.action}</button></div>
 </section>

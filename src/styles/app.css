@@ -909,11 +909,28 @@ body.view-cards .mon > *:nth-child(2) {
 .evidence-links a {
   color: var(--item);
 }
-.evidence-caveat {
-  font-size: var(--fs-xs);
-  color: var(--warn);
-  margin: 6px 0 0;
+/* Supporting copy only. Leave controls and primary data at their regular size. */
+.ui-note, .evidence-brief { font-size: .875rem; line-height: 1.35; }
+.evidence-brief {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .15rem .8rem;
+  padding: 0;
+  margin: .3rem 0 0;
+  list-style: none;
+  color: var(--muted);
 }
+.evidence-brief li { min-width: 0; overflow-wrap: anywhere; }
+.evidence-brief strong { color: var(--text); font-weight: normal; }
+.evidence-sources { margin: .25rem 0 0; color: var(--muted); }
+.evidence-sources summary {
+  font-size: inherit;
+  width: fit-content;
+  min-block-size: 24px;
+  padding-block: .15rem;
+}
+.evidence-sources p, .evidence-sources ul { margin: .3rem 0; }
+.evidence-sources ul { padding-inline-start: 1.15rem; }
 
 .bar-row {
   display: grid;

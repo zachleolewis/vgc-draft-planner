@@ -32,7 +32,7 @@
 <div id="chainsList">
   {#if archivedCount}<p class="muted">{archivedCount} outdated {archivedCount === 1 ? 'chain is' : 'chains are'} retained in the plan backup.</p>{/if}
   <RoleScope roles={activeRoles} groups={roleGroups} bind:group={roleGroupFilter} bind:query={roleQuery} />
-  {#if roleQuery && !visibleRoles.length}<p class="muted">No chains or needed roles match your search.</p>{/if}
+  {#if roleQuery && !visibleRoles.length}<p class="muted">No matching roles or chains.</p>{/if}
   {#each visibleRoles as role (role)}
     {@const items = evaluateChain(role, store.draftState.roleChains, store.dataById, takenSet, budgetLeft)}
     <div class="chain-group">

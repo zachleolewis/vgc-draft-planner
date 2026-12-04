@@ -111,7 +111,7 @@
     });
   });
   const origin = $derived(current.sourcePath===null?'No priorities this round':
-    !current.sourcePath.length?'Shared defaults':current.isOverride?'Custom priorities for this path':'Inherited after '+pathTitle(current.sourcePath));
+    !current.sourcePath.length?'Shared defaults':current.isOverride?'Path priorities':'Inherited after '+pathTitle(current.sourcePath));
   const listCtx = $derived(flowAvailabilityFor(context(selectedPath)));
   const canSim = $derived(view==='rehearsal' && startsFlowPath(selectedPath,base) && selectedPath.length+1===selectedRound);
   const canPreview = $derived(selectedRound<cap && selectedRound===selectedPath.length+1);
@@ -140,9 +140,9 @@
     notice='Added '+r.count+' '+(r.count===1?'choice':'choices')+' to '+describeDestination(r,title)+'. No live pick recorded.';
     void tick().then(()=>undoCopyButton?.focus());}
   function undoCopy(){const r=receipt;if(!r)return;
-    if(!mayUndo(plan,r)){notice='Branch changed. Kept later edits.';receipt=null;return;}
+    if(!mayUndo(plan,r)){notice='Branch changed. Later edits kept.';receipt=null;return;}
     if(r.before===null)store.clearDraftFlowOverride(r.path,r.round);else store.setDraftFlowOptions(r.path,r.round,r.before);
-    receipt=null;notice='Add undone. '+(r.before===null?'Inherited priorities apply again.':'Previous priorities restored.');
+    receipt=null;notice='Add undone. '+(r.before===null?'Shared priorities restored.':'Previous priorities restored.');
     void tick().then(()=>addRolesButton?.focus());}
   const narrow = ()=>window.matchMedia('(max-width: 760px)').matches;
   function resetView() {copySession=null;receipt=null;preview=null;selection=null;scope='path';limit=step;candidateLimit=8;filterEdit=false;namedOpen=false;opponentOpen=false;}
@@ -154,7 +154,7 @@
       tried=[...base];copiedTaken=modeLive?[...live.takenIds]:[];copiedSpecies=modeLive?[...live.takenSpecies]:[];claims=[];
     }
     chosenView=next;resetView();
-    notice=next==='rehearsal'?'Rehearsal leaves live picks unchanged.':'';
+    notice=next==='rehearsal'?'Live picks unchanged.':'';
   }
   let pendingNodeClick: ReturnType<typeof setTimeout> | undefined;
   function clearNodeClick() { clearTimeout(pendingNodeClick); pendingNodeClick = undefined; }
@@ -226,7 +226,7 @@
   }
   function markTaken(id: string){
     const row=mon(id);if(!row)return;
-    if(tried.some(p=>mon(p)?.s===row.s)){notice='Already on your rehearsal roster.';return;}
+    if(tried.some(p=>mon(p)?.s===row.s)){notice='Already rehearsed.';return;}
     if(copiedSpecies.includes(row.s)||[...copiedTaken,...claims].some(p=>mon(p)?.s===row.s)){notice='That species is already taken.';return;}
     claims=[...claims,id];notice=row.n+' marked taken. Path unchanged.';
   }
@@ -238,7 +238,7 @@
       if(error){notice=title(pick)+' cannot be picked: '+error;return;}
       checked.push(pick);
     }
-    tried=next;resetView();notice='Simulated picking '+title(id)+'. No live pick was recorded.';
+    tried=next;resetView();notice='Simulated picking '+title(id)+'. Live picks unchanged.';
   }
   function undo(){
     if(tried.length<=base.length)return;
@@ -267,11 +267,11 @@
   }
   function applyFilter(){
     if(filterShort&&!filterRole){notice='Choose a role first.';return;}
-    if(!filterRole&&!filterQuery.trim()&&filterCap==null){notice='Add a role, search term, or point cap.';return;}
+    if(!filterRole&&!filterQuery.trim()&&filterCap==null){notice='Add a role, query, or point cap.';return;}
     const filter:DraftFlowFilter={role:filterRole||undefined,maxCost:filterCap,shortlistOnly:filterShort,query:filterQuery.trim()||undefined};
     const rows=typeof filterEdit==='string'?current.options.map(o=>o.id===filterEdit?{id:o.id,kind:'filter' as const,filter}:o):
       [...current.options,makeFlowOption({kind:'filter',filter})];save(rows);filterEdit=false;
-    notice='Filter saved. Matches update with the path.';
+    notice='Filter saved for this path.';
   }
 </script>
 
@@ -285,7 +285,7 @@
     <div class="df-budget" aria-label="Planning budget"><strong>{remaining}p</strong> remaining · <strong>{actual.length}/{cap}</strong> picks
     </div>
   </div>
-  <p class="df-instructions">{view==='plan'?'Rank picks by round. Open a pick to plan what comes next.':view==='rehearsal'?'Test against taken Pokémon without recording live picks.':'Live picks appear here. Record them in Live.'}</p>
+  <p class="df-instructions">{view==='plan'?'Rank picks by round. Open a pick to branch.':view==='rehearsal'?'Rehearse without changing live picks.':'Record picks in Live.'}</p>
   {#if view!=='plan'}
     <div class="df-rehearsal">
       <div class="df-trail"><strong>{view==='live'?'Official path':'Rehearsed path'}</strong><span>{actual.length?pathTitle(actual):'No picks yet'}</span>
@@ -307,7 +307,7 @@
   <div class="df-workspace">
     <section class="df-map" aria-label="Decision map" bind:this={canvas}>
       <div class="df-map-head">
-        <div><strong>Decision map</strong><span class="df-gesture">Drag to pan · Double-click a pick to open its branch</span></div>
+        <div><strong>Decision map</strong><span class="df-gesture">Drag to pan · Double-click to branch</span></div>
         <div class="df-map-actions">
           {#if preview}<button type="button" class="btn small" onclick={()=>{resetView();notice='Returned to the main path.';}}>Exit path preview</button>{/if}
           <label><input type="checkbox" bind:checked={showTaken} /> Show taken</label>
@@ -320,7 +320,7 @@
         </div>
       </div>
       <DraftFlowCanvas nodes={graph.nodes} edges={graph.edges} focusId={graph.focusId} resetKey={view+':'+JSON.stringify(path)+':'+round+':'+density} expanded={density==='full'} descendants={graph.hasLater} />
-      <div class="df-legend">{#if density==='full'}<span>A path uses shared priorities unless you override them.</span>{/if}<span><i></i> Custom branch</span><span><i class="df-legend-dash"></i> Inherited priorities</span><span><i class="df-legend-taken"></i> Taken or blocked</span></div>
+      <div class="df-legend">{#if density==='full'}<span>Paths inherit shared priorities.</span>{/if}<span><i></i> Custom branch</span><span><i class="df-legend-dash"></i> Inherited priorities</span><span><i class="df-legend-taken"></i> Taken or blocked</span></div>
     </section>
     <aside class="df-details" class:df-mobile-expanded={detailsOpen} aria-label="Branch details" bind:this={details} tabindex="-1">
       <header class="df-details-head">
@@ -352,7 +352,7 @@
         {#if editPath.length&&current.isOverride&&view!=='live'}
           <button class="btn small" type="button" onclick={()=>{void store.clearDraftFlowOverride([...editPath],selectedRound);notice='Restored inherited priorities.';}}>Restore inherited</button>
         {/if}
-        {#if selectedRound>selectedPath.length+1}<p class="df-form-hint">Future availability assumes only the picks shown.</p>{/if}
+        {#if selectedRound>selectedPath.length+1}<p class="df-form-hint">Availability uses picks shown.</p>{/if}
         {#if view!=='live'}
           <div class="df-entry" aria-label="Add to priorities" role="group">
             <div class="df-entry-actions">
@@ -406,7 +406,7 @@
                     </div>
                   {/each}
                   {#if results.length>candidateLimit}<button type="button" class="btn small" onclick={()=>candidateLimit+=8}>Show more candidates</button>{/if}
-                  {#if !results.length}<p>Try a broader filter or add a named backup.</p>{/if}
+                  {#if !results.length}<p>Broaden filters or add a backup.</p>{/if}
                 </details>
               {/if}
               {#if view!=='live'}
@@ -419,7 +419,7 @@
               {/if}
             </li>
           {:else}
-            <li class="df-empty">{view==='live'?'No priorities saved for this path.':'Add a Pokémon or filter to start.'}</li>
+            <li class="df-empty">{view==='live'?'No path priorities.':'Add a Pokémon or filter.'}</li>
           {/each}
         </ol>
         {/if}

@@ -105,6 +105,25 @@ try {
       return row.roles.includes('Fake Out') && row.cf !== 'Unknown' && window.computed.get(row.id)?.balanced > 0 && window.offlineBundle.wikiDex.moves.fakeout;
     }));
     assert.equal(await page.evaluate(() => window.offlineBundle.data.length), 374);
+    await page.evaluate(() => window.selectMon('Raichu-Mega-X'));
+    const evidence = page.locator('#inspector [data-evidence-panel]');
+    const brief = evidence.getByRole('list', { name: 'Evidence at a glance' });
+    await brief.waitFor();
+    assert.match(await brief.innerText(), /Tournament: None verified/);
+    assert.match(await brief.innerText(), /Ranked: Historical/);
+    const evidenceSize = await evidence.evaluate(el => {
+      const visible = [...el.querySelectorAll(':scope > .evidence-brief, :scope > .evidence-sources > summary')];
+      return { height: visible.reduce((height, node) => height + node.getBoundingClientRect().height, 0),
+        width: el.clientWidth, overflow: visible.map(node => node.scrollWidth - node.clientWidth),
+        lines: visible.map(node => [node.innerText, getComputedStyle(node).fontSize]) };
+    });
+    assert.ok(evidenceSize.height <= 84 && evidenceSize.overflow.every(px => px <= 1), JSON.stringify(evidenceSize));
+    const sourceDetails = evidence.locator('.evidence-sources');
+    assert.equal(await sourceDetails.getAttribute('open'), null);
+    await sourceDetails.locator('summary').click();
+    assert.match(await sourceDetails.innerText(), /Limitless.*teams/s);
+    assert.match(await sourceDetails.innerText(), /not current-format results/);
+    await sourceDetails.locator('summary').click();
     if (process.env.EXPECT_CURRENT_DATA === 'true') {
       const dates = [Date.now(), Date.now() - 86_400_000].map((t) => new Date(t).toISOString().slice(0, 10));
       assert.ok(dates.includes(await page.evaluate(() => window.offlineBundle.config.pageRefresh.generated)), 'Expected a current source date');

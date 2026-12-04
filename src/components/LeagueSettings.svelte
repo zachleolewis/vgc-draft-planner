@@ -58,7 +58,7 @@
     try {
       const switched = store.addLeaguePack(preview.pack);
       preview = null;
-      error = switched ? '' : 'League saved. Select it after exporting or resolving the current draft save.';
+      error = switched ? '' : 'League saved. Resolve or export the draft before switching.';
     } catch (e) { error = (e as Error).message; }
   }
 </script>
@@ -76,7 +76,7 @@
       {/each}
     </select>
   </label>
-  <p class="help">{store.currentLeague.regulation} · {store.currentLeague.coachCount} coaches · {store.currentLeague.pointCap} points · {store.currentLeague.pickCount} picks. Each league has a separate draft save.</p>
+  <p class="help">{store.currentLeague.regulation} · {store.currentLeague.coachCount} coaches · {store.currentLeague.pointCap} points · {store.currentLeague.pickCount} picks · separate draft saves</p>
   <div class="actions">
     <button type="button" class="btn small" onclick={begin}>Create league</button>
     <button type="button" class="btn small" onclick={() => store.exportLeaguePack()}>Export league JSON</button>
@@ -84,7 +84,7 @@
   <div class="fields">
     <label class="field">Import league JSON <input type="file" accept=".json,application/json" onchange={(event) => readFile(event, true)} /></label>
   </div>
-  <p class="help">Use the same JSON to export or import your rules and all per-form prices. It does not include draft picks or notes.</p>
+  <p class="help">One league JSON: rules and form prices, no picks or notes.</p>
 
   {#if editing}
     <div class="fields">
@@ -95,11 +95,11 @@
       <label class="field">Free-agent limit <input type="number" min="0" max="999" step="1" bind:value={freeAgentLimit} /></label>
       <label class="field">Trade limit per partner <input type="number" min="0" max="999" step="1" bind:value={tradeLimitPerPartner} /></label>
     </div>
-    <label class="field">Load a price spreadsheet (optional) <input type="file" accept=".csv,text/csv" onchange={(event) => readFile(event, false)} /></label>
+    <label class="field">Price spreadsheet (optional) <input type="file" accept=".csv,text/csv" onchange={(event) => readFile(event, false)} /></label>
     <label class="field">Price sheet (optional)
       <textarea maxlength={LEAGUE_FILE_LIMIT} rows="5" bind:value={csv} placeholder="Pokémon,Points,Status"></textarea>
     </label>
-    <p class="help">Use Pokémon and Points columns. Blank prices stay unpriced. Use Status for bans. With no CSV, copy the active price list.</p>
+    <p class="help">CSV: Pokémon, Points, optional Status (bans). Blank points stay unpriced. No CSV copies active prices.</p>
     <div class="actions">
       <button type="button" class="btn" onclick={review}>Review league</button>
       <button type="button" class="btn small" onclick={() => { editing = false; error = ''; }}>Cancel</button>
@@ -114,7 +114,7 @@
         <ul>{#each preview.issues.slice(0, 8) as issue, index (index)}<li>{issue}</li>{/each}</ul>
       {/if}
       {#if preview.cheapest === null}
-        <p>Not enough distinct priced species to complete a roster.</p>
+        <p>Too few priced species to fill a roster.</p>
       {:else if preview.cheapest > preview.pack.pointCap}
         <p>The cheapest complete roster costs {preview.cheapest} points, over this cap.</p>
       {:else}

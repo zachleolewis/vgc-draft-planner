@@ -20,11 +20,11 @@
   type Metric = { label: string; displayLabel?: string; cells: Cell[] };
   type Section = { title: string; metrics: Metric[] };
   const views = [
-    { id: 'stats', label: 'Base stats', title: 'Battle stats', note: 'Base stats before training, nature, or items. Lower Speed can go first under Trick Room.' },
-    { id: 'roles', label: 'Roles & tools', title: 'What can each pick do?', note: 'Common roles show overlap; distinguishing roles separate alternatives. Submitted builds are observations, not a guarantee that one set can do every job.' },
-    { id: 'types', label: 'Type coverage', title: 'What matchups change?', note: 'Defense uses typing only. Offense shows full-learnset coverage against single types, not one set.' },
-    { id: 'draft', label: 'Draft cost', title: 'Does this pick fit the budget?', note: 'Each column adds only that candidate to the same starting roster. The completion floor uses the cheapest remaining distinct, priced species; it is not a suggested team.' },
-    { id: 'evidence', label: 'Evidence', title: 'What do the sources show?', note: 'Tournament sets and ranked battles use separate samples. Neither predicts future wins.' },
+    { id: 'stats', label: 'Base stats', title: 'Battle stats', note: 'Base stats only. Trick Room reverses Speed within a priority bracket.' },
+    { id: 'roles', label: 'Roles & tools', title: 'What can each pick do?', note: 'Shared roles show overlap. Other roles separate picks. Roles may come from different builds.' },
+    { id: 'types', label: 'Type coverage', title: 'What matchups change?', note: 'Defense: typing only. Offense: full learnset vs single types, not one set.' },
+    { id: 'draft', label: 'Draft cost', title: 'Does this pick fit the budget?', note: 'Each pick is tested against the same roster. The floor is the cheapest distinct-species finish, not a recommended team.' },
+    { id: 'evidence', label: 'Evidence', title: 'What do the sources show?', note: 'Separate tournament and ranked samples. Not win forecasts.' },
   ] as const;
   type ViewId = typeof views[number]['id'];
   let desk = $state<HTMLDivElement>();
@@ -98,7 +98,7 @@
     const floor = pointsToFill(prices, slots, row.s);
     return { label: estimate + points(balance), detail: slots <= 0 ? 'No slots left'
       : floor == null ? 'Too few unique species left'
-      : floor > balance ? (floor - balance) + 'p short of cheapest completion' : floor + 'p minimum to finish' };
+      : floor > balance ? (floor - balance) + 'p short of a full roster' : floor + 'p minimum to finish' };
   }
 
   const profiles = $derived(rows.map(row => statProfile(store.wikiDex,row)));
@@ -131,7 +131,7 @@
     ];
     if (viewId === 'roles') return [
       { title: 'Available tools', metrics: [read('Ability options', (_,i) => ({ label: abilities[i].join(', ') || absent }))] },
-      { title: 'Selected doubles moves · possible from learnset', metrics: toolGroups.map(([name, moves]) => read(name,(_,i) => ({
+      { title: 'Possible doubles moves', metrics: toolGroups.map(([name, moves]) => read(name,(_,i) => ({
         label: learned[i] ? moves.filter(m => learned[i]?.has(normWiki(m))).join(', ') || 'None of these tools' : absent,
       }))) },
       { title: 'Unfilled roster goals', metrics: missing.map(name => readRole(name,row => {
@@ -152,7 +152,7 @@
           return { label: !abilities[i].length ? absent : notes.map(n => n.name + ': ' + n.note).join(' ') || 'None catalogued' };
         }),
       ] },
-      { title: 'Super-effective targets from possible moves', metrics: [
+      { title: 'Super-effective targets', metrics: [
         read('Same-type attacks', (_,i) => typed(offenses[i]?.rows.filter(r => r.stab.length).map(r => r.target))),
         read('Off-type attacks only', (_,i) => typed(offenses[i]?.rows.filter(r => !r.stab.length && r.other.length).map(r => r.target))),
       ] },
@@ -188,23 +188,22 @@
 <div id="compareTray" class="compare-desk" bind:this={desk}>
   <header class="desk-header">
     <div>
-      <span class="eyebrow">Draft workbench / comparison</span>
       <h2>Compare candidates</h2>
-      <p>Compare picks for one roster slot without drafting.</p>
+      <p class="ui-note">Preview one slot. No picks recorded.</p>
     </div>
     <div class="search-area">
       <DraftFlowPickSearch rows={store.data} label="Add a candidate" resultsLabel="Candidates to compare"
         placeholder="Type a Pokémon or form…" focusOnMount={false}
         status={r => ({ label: ids.has(r.id) ? 'Already pinned' : rows.length >= 6 ? 'All six slots filled' : undefined,
           disabled: ids.has(r.id) || rows.length >= 6 })} onpick={id => { if (!ids.has(id) && rows.length < 6) store.toggleCompare(id); }} />
-      <small aria-live="polite">{rows.length} / 6 pinned{rows.length === 6 ? ' · Remove a candidate to add another.' : ''}</small>
+      <small aria-live="polite">{rows.length} / 6 pinned{rows.length === 6 ? ' · Remove a pick to add one.' : ''}</small>
     </div>
   </header>
   {#if !rows.length}
     <div class="blank">
       <span class="eyebrow">No candidates pinned</span>
       <h3>Which pick earns the slot?</h3>
-      <p>Search here or pin from the Board. Pick two to compare stats, roles, coverage, and cost.</p>
+      <p>Search or pin two picks from the Board.</p>
     </div>
   {:else}
     <div class="perspectives" role="group" aria-label="Comparison views">
@@ -232,7 +231,7 @@
     </div>
     {#if viewId === 'stats'}
       <div class="context"><span>Shared scale <b>0–{statMax}</b></span>
-        <span>{rows.length > 1 ? 'Deltas vs. ' + ref.n : 'Pin another pick to see differences.'}</span></div>
+        <span>{rows.length > 1 ? 'Deltas vs. ' + ref.n : 'Pin a second pick.'}</span></div>
     {:else if viewId === 'draft'}
       <div class="context"><span>{live ? 'Drafted roster' : 'Current plan'}</span><span>{#if budgetStatus === 'unknown'}Budget unavailable{:else}<b>{budgetStatus === 'estimated' ? '≈' : ''}{points(left)}</b> left{/if}</span><span><b>{slotsLeft}</b> open {slotsLeft === 1 ? 'slot' : 'slots'}</span></div>
     {:else if viewId === 'evidence'}
@@ -256,7 +255,7 @@
         <caption class="sr-only">{view.label}: individual draft candidates</caption>
         <colgroup><col class="measure-col" />{#each rows as row (row.id)}<col />{/each}</colgroup>
         <thead><tr>
-          <th scope="col" class="axis-head"><span class="eyebrow">Compare</span>Candidate</th>
+          <th scope="col" class="axis-head">Candidate</th>
           {#each rows as row (row.id)}
             <th scope="col" data-candidate={row.id}>
               <div class="candidate-top"><SpriteIcon {row} /><button type="button" class="unpin" data-compare-del={row.id}
@@ -298,7 +297,7 @@
         {/each}
       </table>
     </div>
-    {#if !visible.length}<p class="blank">No differences. Turn off Differences only to see all values.</p>{/if}
+    {#if !visible.length}<p class="blank">No differences. Turn off Differences only to see all.</p>{/if}
   {/if}
 </div>
 
@@ -340,7 +339,6 @@
   thead th { position: sticky; top: 0; z-index: 2; background: var(--panel2); vertical-align: bottom; border-bottom-color: var(--line2); }
   thead .axis-head { left: 0; z-index: 3; }
   tbody th[scope="row"] { position: sticky; left: 0; z-index: 1; background: var(--panel); }
-  .axis-head .eyebrow { margin-bottom: 4px; }
   .candidate-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 5px; }
   .candidate-top :global(.mon-sprite), .candidate-top :global(.mon-sprite img) { width: 48px; height: 48px; }
   .unpin { width: 28px; height: 28px; line-height: 1; border: 1px solid var(--line2); color: var(--muted); background: var(--surface-inset); border-radius: var(--radius); }

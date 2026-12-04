@@ -60,7 +60,7 @@
     const namedRole = entry && normWiki(entry.role) !== normWiki(currentRole) ? roleLabel(entry.role) : '';
     const summary = evidence?.kind === 'submitted'
       ? share ? share.count + '/' + share.sample + ' submitted builds · ' + share.percent : 'Seen in submitted builds'
-      : evidence?.kind === 'capability' ? 'Legal option; not demonstrated in submissions'
+      : evidence?.kind === 'capability' ? 'Legal; no submitted evidence'
       : roleMatches(row,currentRole) ? 'Catalog or custom role' : 'Manually shortlisted';
     return {summary, namedRole, rare: share?.rare ?? false, tools:evidence?.reasons?.slice(0,4) ?? []};
   }
@@ -122,7 +122,7 @@
   <header class="scout-head">
     <div>
       <h3>Role shortlists</h3>
-      <p class="muted">Rank picks within each role. #1 is your first choice.</p>
+      <p class="muted">Rank by role. #1 is your first pick.</p>
     </div>
     <div class="queue-summary"><strong>{saved.length}</strong> {saved.length === 1 ? 'candidate' : 'candidates'} <span aria-hidden="true">/</span> <strong>{roles.length}</strong> {roles.length === 1 ? 'role' : 'roles'}</div>
   </header>
@@ -148,7 +148,7 @@
       <header class="role-heading">
         <h4>{group.title}</h4><span>{group.ids.length} {group.ids.length === 1 ? 'candidate' : 'candidates'}</span>
       </header>
-      {#if !group.role}<p class="watch-help">Watched without a role. Use <strong>Edit roles</strong> to add it to a ranked list.</p>{/if}
+      {#if !group.role}<p class="watch-help">No role. Use <strong>Edit roles</strong> to rank it.</p>{/if}
       {#if group.ranked.length}
         <ol class="target-list" aria-label={group.role ? group.title + ' priorities' : 'Watched candidates'}>
           {#each group.ranked as { id, row, status, rank }, i (id)}
@@ -188,7 +188,7 @@
                 <div class="availability" class:first={group.role && group.first === id}>
                   <strong>{group.role && group.first === id ? 'First available' : status.label}</strong>
                   {#if status.detail}<small>{status.detail}</small>{/if}
-                  {#if status.reserveWarning}<small class="reserve-warning">Too few points or eligible species left to fill your roster.</small>{/if}
+                  {#if status.reserveWarning}<small class="reserve-warning">Too few points or species to finish.</small>{/if}
                 </div>
               </div>
               {#if group.role && row && queue === group.key}
@@ -212,7 +212,7 @@
     {#if !saved.length}
       <div class="empty-board" tabindex="-1" bind:this={emptyState}>
         <strong>No saved candidates yet.</strong>
-        <p>Save a Pokémon to a role from the Board to start ranking.</p>
+        <p>Save a Board pick to a role.</p>
       </div>
     {/if}
   {/each}

@@ -55,7 +55,7 @@
           {#if row.tm}<div>Observed: {row.tm}</div>{/if}
           {#if row.cm}<div>Team win: {row.cm}</div>{/if}
         {:else}
-          <span class="muted">No moves meet the usage threshold.</span>
+          <span class="muted">No moves meet min. usage.</span>
         {/if}
       </div>
     </div>
@@ -66,7 +66,7 @@
       <div class="k">Common spreads</div>
       <div class="v">
         <div class="spread-legend muted">
-          Format: Nature : HP / Atk / Def / SpA / SpD / Spe (SPs)
+          Nature · SPs: HP / Atk / Def / SpA / SpD / Spe
         </div>
         {#if filteredSpreads.length}
           {#each filteredSpreads as sp (sp.name)}

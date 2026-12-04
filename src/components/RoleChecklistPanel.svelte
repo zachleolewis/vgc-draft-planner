@@ -59,7 +59,7 @@
 
 {#if section === 'all' || section === 'roles'}
   <div id="roleChecklist">
-    <p class="help">Choose roster goals. Plan suggests teammates for missing roles.</p>
+    <p class="help">Set goals for teammate suggestions.</p>
     <RoleScope roles={store.defaultRoles} groups={roleGroups} bind:group={roleGroupFilter} bind:query={roleQuery} />
     {#if !visibleRoles.length}<p class="muted">No roles match your search.</p>{/if}
     {#each visibleRoles as role (role)}
@@ -100,12 +100,12 @@
         </button>
       {/each}
     {:else}
-      <div class="empty">Draft Pokémon to build a battle six.</div>
+      <div class="empty">Draft Pokémon to build a Battle Six.</div>
     {/if}
   </div>
 
   {#if selectedMegas.length > 1}
-    <p class="muted">Bring both, Mega Evolve one. The other keeps its stone and shows base typing if known. Its roles aren’t estimated.</p>
+    <p class="muted">Bring both, Mega Evolve one. The other holds its stone; base typing only if known. No role estimates.</p>
     <label class="mega-choice">Mega Evolution for this preview
       <select value={activation?.id} onchange={event => activationId = event.currentTarget.value}>
         {#each selectedMegas as mega (mega.id)}

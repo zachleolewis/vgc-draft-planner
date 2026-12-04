@@ -116,7 +116,7 @@
       before: describeDraft(store.draftState),
       after: describeDraft(imported.state),
       detail:
-        'Replaces the active draft: picks, plans, role lists, and notes.' +
+        'Replaces active picks, plans, roles, and notes.' +
         (extras.length
           ? ' Also replaces ' + extras.join(', ') + '.'
           : ' Board views and layout stay.'),
@@ -131,7 +131,7 @@
       before: describeDraft(store.draftState),
       after: describeDraft(defaultState(store.configMeta)),
       detail:
-        'Clears picks, rosters, Draft Flow, roles and rules, filters, notes, and transactions. Keeps named plans, Board views, and appearance.',
+        'Clears active picks, rosters, Flow, roles/rules, filters, notes, and moves. Keeps named plans, Board views, and appearance.',
     });
   }
   async function confirmReview() {
@@ -148,7 +148,7 @@
         const existing = await readPlan(p.name!);
         if (p !== pending || !store.dialogs.settings) return;
         if (JSON.stringify(existing) !== JSON.stringify(p.raw) || p.baseline !== baseline())
-          throw new Error('Saved plan or active draft changed. Review again.');
+          throw new Error('Plan or draft changed. Review again.');
         writeCheckpoint(
           'Before overwriting ' + p.name,
           exportFullBackup(validateRecovery(existing, store.configMeta).state)
@@ -162,10 +162,10 @@
       }
       pending = null;
       recoveryNotice = store.draftSaveFailed
-        ? 'Autosave failed. Export this draft now to keep your changes.'
+        ? 'Autosave failed. Export to keep changes.'
         : p.kind === 'overwrite'
           ? 'Saved plan replaced. Recovery copy available.'
-          : 'Updated. Find your prior draft under Recovery copy.';
+          : 'Updated. Prior draft in Recovery copy.';
       await tick();
       document.getElementById('recoveryNotice')?.focus();
     } catch (e) {
@@ -427,7 +427,7 @@
       tabindex="0" hidden={section !== 'roles'}>
       <div class="settings-intro">
         <h2>Role rules</h2>
-        <p>Define roles for this plan’s Board and roster.</p>
+        <p>Roles for this plan’s Board and roster.</p>
       </div>
       <div class="settings-card">
         <RoleRulesEditor />
@@ -438,7 +438,7 @@
       tabindex="0" hidden={section !== 'scoring'}>
       <div class="settings-intro">
         <h2>Ranking weights</h2>
-        <p>Adjust what counts toward the draft score.</p>
+        <p>Choose scoring weights.</p>
       </div>
       <div id="weightControls" class="settings-card weights-card">
         {#each WEIGHT_DEFS as def (def.key)}
@@ -461,9 +461,8 @@
           </div>
         {/each}
       </div>
-      <p class="help reading-note">
-        Weights scale proportionally. The slider balances raw score and value per point.
-        Verified value requires A, B, or B- confidence and ≥1,000 win-rate observations.
+      <p class="help reading-note ui-note">
+        Weights scale proportionally. Balance score vs value per point. Verified value: A/B/B- and ≥1,000 win-rate observations.
       </p>
     </div>
 
@@ -471,7 +470,7 @@
       tabindex="0" hidden={section !== 'data'}>
       <div class="settings-intro">
         <h2>Data &amp; sources</h2>
-        <p>View or update the catalog without replacing your draft.</p>
+        <p>Catalog changes keep your draft.</p>
       </div>
       <section class="settings-card">
         <h3>Loaded snapshot</h3>
@@ -547,7 +546,7 @@
       tabindex="0" hidden={section !== 'plans'}>
       <div class="settings-intro">
         <h2>Draft plans</h2>
-        <p>Save, compare, or back up draft plans.</p>
+        <p>Manage draft plans.</p>
       </div>
       {#if pending}<ReplacementReview review={pending} {busy} onCancel={cancelReview} onConfirm={confirmReview} />{/if}
       <p class="help recovery-notice" id="recoveryNotice" tabindex="-1" role="status">{recoveryNotice}</p>
@@ -585,7 +584,7 @@
 
       <section class="settings-card">
         <h3>Export and backup</h3>
-        <p class="help">CSV exports the roster. JSON backs up this draft, Board views, shortcuts, and layout. It excludes named plans, catalog data, and appearance.</p>
+        <p class="help">CSV: roster. JSON: active draft, Board views, shortcuts, layout. Excludes named plans, catalog, and appearance.</p>
         <div class="settings-row">
           <button id="exportBtn" type="button" class="btn small" onclick={() => store.exportRosterAsCsv()}>Export roster CSV</button>
           <button id="exportJsonBtn" type="button" class="btn small" onclick={() => store.exportFullPlanBackup()}>
@@ -613,7 +612,7 @@
       </section>
       <section class="settings-card">
         <h3>Recovery copy</h3>
-        <p class="help">Restore the last replaced draft or snapshot as active. Named plans stay unchanged. The next replacement updates this copy.</p>
+        <p class="help">Restores the last active draft or snapshot. Named plans stay. The next replacement overwrites this copy.</p>
         {#if cp}
           <p>{cp.label} · {new Date(cp.backup.exportedAt).toLocaleString()}</p>
           <button id="recoverBtn" type="button" class="btn small" onclick={prepareRecovery}>Review recovery copy</button>
@@ -630,7 +629,7 @@
       tabindex="0" hidden={section !== 'appearance'}>
       <div class="settings-intro">
         <h2>Appearance</h2>
-        <p>Appearance is browser-only. Draft data and type colors stay unchanged.</p>
+        <p>Browser only. Draft and type colors stay.</p>
       </div>
       <fieldset class="settings-card theme-picker">
         <legend>Theme</legend>
@@ -653,7 +652,7 @@
 
       <section class="settings-card">
         <h3>Display effects</h3>
-        <p class="help">Static scanlines and glow, in any theme.</p>
+        <p class="help">Static scanlines and glow.</p>
         <div class="settings-button-group crt-setting">
           <button id="crtBtn" type="button" class="btn small"
             aria-pressed={store.uiPrefs.crt} onclick={store.toggleCrt}>CRT display effect</button>

@@ -41,15 +41,15 @@
 
 <section class="teammates" aria-labelledby="teammate-heading">
   <h3 id="teammate-heading">Teammate suggestions</h3>
-  <p>Find teammates for missing roles, team modes, or switch-ins. Roster unchanged.</p>
+  <p class="ui-note">Fill roles, modes, or switch-ins. Preview only.</p>
   <div class="anchor-info">
     {#if anchor}
       <strong>{anchor.n} as anchor</strong>
-      <p class="muted">{roster.some(row => row.id === anchor.id) ? 'Already on your roster.' : 'Preview reserves its slot and points.'}</p>
+      <p class="muted">{roster.some(row => row.id === anchor.id) ? 'Already on your roster.' : 'Preview reserves slot and points.'}</p>
       <button class="btn small" type="button" onclick={() => { anchorId = ''; goal = ''; mode = ''; limit = 6; }}>Clear anchor</button>
     {:else}
       <strong>{roster.length ? 'Your current roster' : 'Your role goals'}</strong>
-      <p class="muted">Select a Pokémon on the Board to build around it.</p>
+      <p class="muted">Select a Board Pokémon to build around.</p>
     {/if}
     {#if selected && selected.id !== anchorId && pricedDraftOption(selected)}
       <button class="btn small" type="button" onclick={useAnchor}>Build around {selected.n}</button>
@@ -77,11 +77,11 @@
     {/if}
   </div>
   <p class="muted method">
-    {#if focus === 'defense'}Finds missing resistances and immunities from roster typing only. No abilities or damage calcs.
-    {:else if focus === 'modes'}Pairs a setter with a different payoff Pokémon. No two Megas. Separate sets or tools don’t show they were used together.
-    {:else}Submitted builds rank first. Extra tags don’t boost rank and may come from different sets.
+    {#if focus === 'defense'}Missing resistances and immunities. Typing only; no abilities or damage.
+    {:else if focus === 'modes'}Separate setter and payoff. No two Megas. Evidence doesn’t show joint use.
+    {:else}Submitted first. Extra tags don’t boost rank and may span builds.
     {/if}
-    Ties favor more points beyond roster minimum. One form per species.
+    Ties favor spare points. One form per species.
   </p>
 
   {#if result.message}
