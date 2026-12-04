@@ -135,6 +135,7 @@ try {
       await settings.click();
       if (process.env.EXPECT_CURRENT_DATA === 'true') {
         await page.getByRole('tab', { name: 'Data & sources' }).click();
+        await page.locator('#settings-panel-data summary').filter({ hasText: 'Source details and credits' }).click();
         assert.match(await page.locator('#daily-public-sample').innerText(), /garchomp/);
         assert.match(await page.locator('#championsCredit').innerText(), /Pokémon Champions Battle Data/);
       }
