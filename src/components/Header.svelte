@@ -95,6 +95,11 @@
     return coaches.map((coach, index) => {
       const ids = rosters[coach.id] || [];
       const left = store.pointCap - store.spentFor(coach.id);
+      const remainingPicks = store.pickCount - ids.length;
+      const budgetStatus = store.budgetStatusFor(coach.id);
+      const pointsPerPick = remainingPicks > 0 && budgetStatus !== 'unknown'
+        ? (budgetStatus === 'estimated' ? '≈' : '') + (left / remainingPicks).toFixed(1)
+        : null;
       const last = ids.length ? store.dataById.get(ids[ids.length - 1]) ?? null : null;
       const next = order.find(
         (x, orderIdx) => x.coachIndex === index && orderIdx >= picks.length
@@ -104,7 +109,9 @@
         index,
         ids,
         left,
-        budgetStatus: store.budgetStatusFor(coach.id),
+        budgetStatus,
+        remainingPicks,
+        pointsPerPick,
         last,
         next,
         isYou: index === store.draftState.userIndex,
@@ -258,6 +265,14 @@
         <dl class="scout-stats">
           <div><dt>Points left</dt><dd>{card.budgetStatus === 'unknown' ? 'Unknown' : (card.budgetStatus === 'estimated' ? '≈' : '') + card.left}</dd></div>
           <div><dt>Roster</dt><dd>{card.ids.length}<small>/{store.pickCount}</small></dd></div>
+          <div class="scout-budget-rate">
+            <dt title="Points left divided by picks left">Pts per pick left</dt>
+            <dd class="scout-pick-budget">
+              {#if card.pointsPerPick !== null}{card.pointsPerPick}
+              {:else if card.remainingPicks <= 0}<span title="No picks left">—</span>
+              {:else}Unknown{/if}
+            </dd>
+          </div>
         </dl>
         <div class="scout-last">
           {#if card.last}

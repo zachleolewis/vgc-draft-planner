@@ -339,6 +339,11 @@ export function rosterCostFor(id: string): number | null {
   return draftState.mode === 'live' ? ownership.terms.get(id)?.cost ?? null : dataById.get(id)?.c ?? null;
 }
 
+/** Mark legacy acquisition costs reconstructed from league prices. */
+export function rosterCostEstimatedFor(id: string): boolean {
+  return draftState.mode === 'live' && ownership.terms.get(id)?.estimated === true;
+}
+
 /** Financial history is independent of current catalog prices and missing forms. */
 export function spentFor(coachId: string): number {
   return (rosters[coachId] ?? []).reduce((sum,id) => sum + (rosterCostFor(id) ?? 0), 0);
@@ -1494,6 +1499,7 @@ export const store = {
   removeFromChain,
   moveInChain,
   reorderChain,
+  rosterCostEstimatedFor,
   rosterCostFor,
   rosterSpeciesFor,
   budgetStatusFor,

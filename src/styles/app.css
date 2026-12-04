@@ -1363,12 +1363,13 @@ summary {
 .scout-you { color: var(--item); }
 .scout-stats {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: .45rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .25rem .45rem;
   margin: .5rem 0 0;
   padding: .4rem 0;
   border-block: 1px solid var(--line);
 }
+.scout-stats .scout-budget-rate { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: .35rem; }
 .scout-stats dt, .scout-last span { color: var(--muted); font-size: var(--fs-xs); }
 .scout-stats dd { margin: 0; color: var(--cost); font-size: var(--fs-lg); }
 .scout-stats small { color: var(--muted); font-size: var(--fs-sm); }

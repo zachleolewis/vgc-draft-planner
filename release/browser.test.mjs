@@ -220,7 +220,7 @@ try {
       window.state = { ...window.defaultState(), mode: 'live', userIndex: 0, coaches,
         picks: names.map((pokemonId, i) => {
           const row = window.DATA_BY_ID.get(pokemonId);
-          return { round: 1, coachId: coaches[i].id, pokemonId, species: row.s, cost: row.c };
+          return { round: 1, coachId: coaches[i].id, pokemonId, species: row.s, cost: row.c + (i === 7 ? 1 : 0) };
         })
       };
     });
@@ -248,7 +248,17 @@ try {
     }
 
     await active.locator('.scout-detail').filter({ hasText: 'Roster & roles' }).locator('summary').first().click();
-    assert.match(await active.getByRole('list', { name: 'Roster', exact: true }).innerText(), /Raichu-Mega-Y/);
+    const activeRoster = active.getByRole('list', { name: 'Roster', exact: true });
+    assert.match(await activeRoster.innerText(), /Raichu-Mega-Y/);
+    const acquisitionCost = await page.evaluate(() => window.DATA_BY_ID.get('Raichu-Mega-Y').c + 1);
+    assert.equal(await activeRoster.locator('.roster-cost').innerText(), acquisitionCost + ' pts');
+    assert.equal(await active.locator('.scout-pick-budget').innerText(), ((115 - acquisitionCost) / 9).toFixed(1));
+    assert.ok(await activeRoster.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    assert.ok(await activeRoster.locator('.roster-line strong').evaluate(el => {
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      return new Set([...text.getClientRects()].map(rect => Math.round(rect.top))).size <= 2;
+    }), 'A long form name stays readable beside its points');
     const latest = active.locator('.scout-last img').first();
     assert.ok(await latest.evaluate(async (img) => {
       await img.decode();
@@ -290,6 +300,9 @@ try {
     assert.equal(didPick, true);
     assert.match(await active.innerText(), /Coach 7\b/);
     assert.match(await page.locator('#currentPick').innerText(), /Pick 10 of 80/);
+    const garchompCost = await page.evaluate(() => window.DATA_BY_ID.get('Garchomp').c);
+    assert.equal(await grid.locator('[data-coach="coach-7"] .scout-pick-budget').innerText(),
+      ((115 - acquisitionCost - garchompCost) / 8).toFixed(1));
     if (width === 390) {
       await page.evaluate(() => {
         const draft = window.defaultState();
@@ -304,6 +317,9 @@ try {
       await full.locator('.scout-detail').filter({hasText:'Roster & roles'}).locator('summary').first().click();
       const list=full.getByRole('list',{name:'Roster',exact:true});
       assert.equal(await list.locator('li.roster-member').count(),10);
+      assert.equal(await list.locator('.roster-cost').count(),10);
+      assert.equal(await full.locator('.scout-pick-budget').innerText(),'—');
+      assert.equal(await grid.locator('[data-coach="next"] .scout-pick-budget').innerText(),'11.5');
       assert.equal(await list.locator('img').count(),10);
       assert.equal(await list.locator('.more-trigger[aria-expanded=true]').count(),0);
       assert.ok(await full.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
