@@ -1,0 +1,1447 @@
+/// <reference types="svelte" />
+import { storageKey } from './profile.ts';
+import { SvelteDate, SvelteMap, SvelteSet } from 'svelte/reactivity';
+import type {
+  Coach,
+  CompactRow,
+  ComputedMetrics,
+  DraftFlowOption,
+  DraftLens,
+  DraftState,
+  DraftWeights,
+  FilterState,
+  PanelLayoutState,
+  RuntimeConfig,
+  RuntimeItemInfo,
+  SavedView,
+  TournamentLenses,
+  WikiDex,
+} from '../../shared/types.ts';
+import {
+  DEFAULT_ROLE_NEEDS,
+  computeAllScores,
+  legal,
+  mdPending,
+  requiredItemFallback,
+  rolesOf,
+} from '../../shared/scoring.ts';
+import { normalizeTheme, readTheme, writeTheme, type ThemePreference } from './appearance.ts';
+import { pinnedRules, replayOwnership, previewTransaction, stabilizeTransactions, type Operation } from './rosterLedger.ts';
+import { editFlowOptions } from './draftFlow.ts';
+import { loadCatalogFeed, saveCatalogFeed } from './db.ts';
+import {
+  applyCatalogPayload,
+  defaultFilters,
+  defaultState,
+  exportFullBackup,
+  importFullBackup,
+  migrateState,
+  normalizeFilters,
+  validateFeedPayload,
+} from './migrate.ts';
+import { listPlans, readPlan, writePlan } from './planStorage.ts';
+import {
+  activeFilterChips,
+  availableRows,
+  clearFilterChip,
+  confidenceFacetCounts,
+  effectiveBoardSort,
+  loadSavedViews,
+  persistSavedViews,
+  sortedRows,
+} from './facets.ts';
+import { editBoardViews, type ViewEdit } from './boardViews.ts';
+import {
+  isBuiltinViewId, loadViewPreferences, normalizeViewPreferences, persistViewPreferences, replaceViewShortcutRef,
+  type ViewKey,
+} from './boardViewPreferences.ts';
+import { preciseRoleNames, projectSetRoles } from './rolePreview.ts';
+import { safeWebUrl } from './live.ts';
+import { exportCsv, exportJson } from './export.ts';
+import type { WikiKind } from './wiki.ts';
+import { applyPlanRoles, normalizeRoleRules, type RoleRule } from './roleRules.ts';
+
+export const STORAGE_KEY = storageKey('ctcl-md-draft-planner-v1');
+export const LAYOUT_KEY = storageKey('ctcl-md-layout-v1');
+
+export interface UiPrefs {
+  viewMode: 'table' | 'cards';
+  bigBoard: boolean;
+  crt: boolean;
+  theme: ThemePreference;
+  cols: {
+    cost: boolean;
+    score: boolean;
+    conf: boolean;
+    types: boolean;
+    roles: boolean;
+    watch: boolean;
+  };
+  page: number;
+  pageSize: number;
+}
+
+export interface DialogFlags {
+  setup: boolean;
+  settings: boolean;
+}
+
+export interface WikiPrefs {
+  kind: WikiKind;
+  key: string;
+  search: string;
+  onlyAvailable: boolean;
+  onlyAffordable: boolean;
+}
+
+export interface ToastState {
+  message: string;
+  bad: boolean;
+  visible: boolean;
+}
+
+function defaultLayoutState(): PanelLayoutState {
+  return { collapsed: {}, columns: null };
+}
+
+function loadLayoutFromStorage(): PanelLayoutState {
+  if (typeof localStorage === 'undefined') return defaultLayoutState();
+  try {
+    const raw = localStorage.getItem(LAYOUT_KEY);
+    if (!raw) return defaultLayoutState();
+    const parsed = JSON.parse(raw) as Partial<PanelLayoutState>;
+    return {
+      collapsed: parsed && typeof parsed.collapsed === 'object' && parsed.collapsed ? { ...parsed.collapsed } : {},
+      columns: parsed && typeof parsed.columns === 'object' && parsed.columns ? parsed.columns : null,
+    };
+  } catch {
+    return defaultLayoutState();
+  }
+}
+
+function saveLayoutToStorage(layout: PanelLayoutState): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+  } catch {
+    // Ignore storage quota failures
+  }
+}
+
+let draftSaveStatus = $state<'idle'|'saved'|'error'>('idle');
+function saveDraftStateToStorage(next: DraftState): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    return true;
+  } catch { return false; }
+}
+
+function makeUid(): string {
+  return `c${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function isNewerTimestamp(candidate: string | null | undefined, current: string | null | undefined): boolean {
+  if (!candidate) return false;
+  if (!current) return true;
+  const candMs = Date.parse(candidate);
+  const currMs = Date.parse(current);
+  if (Number.isFinite(candMs) && Number.isFinite(currMs)) {
+    return candMs > currMs;
+  }
+  return false;
+}
+
+// Reactive Svelte 5 runes state
+let draftState = $state<DraftState>(defaultState());
+let rawData = $state<CompactRow[]>([]);
+const rawById = $derived.by(() => new Map(rawData.map((row) => [row.id, row])));
+const projectedData = $derived.by(() => rawData.map((row) => projectSetRoles(row, wikiDex)));
+const data = $derived.by(() => {
+  const rules = draftState.roleRules || [];
+  return rules.length ? projectedData.map((row) => applyPlanRoles(row, wikiDex, rules)) : projectedData;
+});
+let sprites = $state<Record<string, string>>({});
+let itemSprites = $state<Record<string, string>>({});
+let requiredItems = $state<Record<string, string>>({});
+let items = $state<Record<string, RuntimeItemInfo>>({});
+let assetBaseUrl = $state<string>('');
+let configMeta = $state<RuntimeConfig | null>(null);
+let generated = $state<string | null>(null);
+let wikiDex = $state<WikiDex | null>(null);
+let wikiLoading = $state(false);
+let tournamentLenses = $state<TournamentLenses | null>(null);
+
+const CRT_PREF_KEY = storageKey('ctcl-md-crt-v1');
+
+function readCrtPreference(): boolean {
+  try { return typeof localStorage === 'undefined' || localStorage.getItem(CRT_PREF_KEY) !== 'off'; }
+  catch { return true; }
+}
+
+const uiPrefs = $state<UiPrefs>({
+  viewMode: 'table',
+  bigBoard: false,
+  crt: readCrtPreference(),
+  theme: readTheme(),
+  cols: { cost: true, score: true, conf: true, types: true, roles: true, watch: true },
+  page: 1,
+  pageSize: 0,
+});
+
+let layoutState = $state<PanelLayoutState>(loadLayoutFromStorage());
+const initialSavedViews = loadSavedViews();
+let savedViews = $state<SavedView[]>(initialSavedViews);
+let viewPreferences = $state(loadViewPreferences(initialSavedViews));
+let toastState = $state<ToastState>({ message: '', bad: false, visible: false });
+const dialogs = $state<DialogFlags>({ setup: false, settings: false });
+let wikiRequest = $state<{ kind: WikiKind; key: string }>();
+const wikiPrefs = $state<WikiPrefs>({
+  kind: 'move',
+  key: '',
+  search: '',
+  onlyAvailable: true,
+  onlyAffordable: false,
+});
+let evidenceMinPct = $state<number>(0);
+let compareDiffOnly = $state<boolean>(false);
+let ready = $state<boolean>(false);
+let initError = $state<string | null>(null);
+
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
+const detailInFlight = new SvelteMap<string, Promise<CompactRow | null>>();
+
+// League rules are fixed when the draft starts. Catalog refreshes may update evidence.
+const leagueRules = $derived(pinnedRules(draftState.mode === 'live' ? draftState.liveLeagueRules : undefined, configMeta));
+const pointCap = $derived(leagueRules.pointCap);
+const pickCount = $derived(leagueRules.pickCount);
+
+const defaultRoles = $derived.by(() =>
+  [...new Set([
+    ...preciseRoleNames,
+    ...(draftState.roleRules ?? []).map((rule) => rule.name),
+  ])]
+);
+
+const defaultRoleNeeds = $derived.by(() =>
+  Array.isArray(configMeta?.leagueRules?.defaultRoleNeeds)
+    ? configMeta.leagueRules.defaultRoleNeeds
+    : DEFAULT_ROLE_NEEDS
+);
+
+const allRoles = $derived.by(() => {
+  const roleSet = new SvelteSet<string>();
+  for (const row of data) {
+    for (const r of rolesOf(row)) roleSet.add(r);
+  }
+  return [...roleSet].sort((a, b) => a.localeCompare(b));
+});
+
+const bigBoardRoles = $derived([...new Set([...defaultRoles, ...allRoles])]);
+
+const dataById = $derived.by(() => new Map(data.map((r) => [r.id, r])));
+
+const computed = $derived.by(() => computeAllScores(data, draftState.weights, draftState.lens, tournamentLenses, configMeta?.leagueRules?.regulation));
+
+const roleShortlistedIds = $derived(new Set(Object.values(draftState.roleChains).flat()));
+const pickedIds = $derived.by(() => new Set(draftState.picks.map((p) => p.pokemonId)));
+const pickedSpecies = $derived.by(() => new Set(draftState.picks.map((p) => p.species)));
+const planIds = $derived.by(() => new Set(draftState.planRoster));
+const planSpecies = $derived.by(
+  () => new Set(draftState.planRoster.map((id) => dataById.get(id)?.s).filter((s): s is string => Boolean(s)))
+);
+
+const draftOrder = $derived.by(() => {
+  const order: Array<{ round: number; coachIndex: number }> = [];
+  for (let round = 1; round <= pickCount; round++) {
+    const slots = draftState.coaches.map((_, i) => i);
+    if (round % 2 === 0) slots.reverse();
+    for (const coachIndex of slots) order.push({ round, coachIndex });
+  }
+  return order;
+});
+
+const currentTurn = $derived.by(() =>
+  draftState.mode === 'live' ? draftOrder[draftState.picks.length] || null : null
+);
+
+const ownership = $derived(replayOwnership(draftState, rawById));
+const rosters = $derived.by(() => draftState.mode === 'pre-draft'
+  ? { __you__: draftState.planRoster.slice() } as Record<string, string[]> : ownership.rosters);
+
+const userCoach = $derived.by<Coach | undefined>(() =>
+  draftState.mode === 'pre-draft'
+    ? { id: '__you__', name: 'You', isUser: true }
+    : draftState.coaches[draftState.userIndex]
+);
+
+const userRoster = $derived.by<string[]>(() => (userCoach ? rosters[userCoach.id] || [] : []));
+
+const allRosteredIds = $derived.by(() => new Set(Object.values(rosters).flat()));
+
+const selectedRow = $derived.by<CompactRow | null>(() =>
+  draftState.selectedId ? (dataById.get(draftState.selectedId) ?? null) : null
+);
+
+const filteredRows = $derived.by(() => availableRows(data, draftState, { planIds, pickedIds, wikiDex }));
+
+const sortedFilteredRows = $derived.by(() => sortedRows(filteredRows, effectiveBoardSort(draftState.filters), computed, wikiDex));
+
+const confidenceCounts = $derived.by(() => confidenceFacetCounts(data, draftState, { planIds, pickedIds, wikiDex }));
+
+const filterChips = $derived.by(() => activeFilterChips(draftState.filters, defaultRoles));
+
+const legalRowsCount = $derived.by(() => data.filter(legal).length);
+
+function persistState(): void {
+  draftSaveStatus = saveDraftStateToStorage(draftState) ? 'saved' : 'error';
+}
+
+/** Display a transient notification toast. */
+export function showToast(message: string, bad = false): void {
+  toastState = { message, bad, visible: true };
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastState = { ...toastState, visible: false };
+  }, 4200);
+}
+
+/** Look up a computed metric for a Pokémon ID. */
+export function scoreFor(id: string, key: keyof ComputedMetrics = 'balanced'): number | null {
+  return (computed.get(id)?.[key] as number | null | undefined) ?? null;
+}
+
+export function rosterSpeciesFor(id: string): string {
+  return ownership.terms.get(id)?.species ?? rawById.get(id)?.s ?? id;
+}
+
+export function budgetStatusFor(coachId: string): 'recorded'|'estimated'|'unknown' {
+  if (draftState.mode !== 'live') return 'recorded';
+  const costs = (rosters[coachId] ?? []).map(id=>ownership.terms.get(id));
+  if (costs.some(term=>term?.cost == null)) return 'unknown';
+  return costs.some(term=>term?.estimated) ? 'estimated' : 'recorded';
+}
+
+export function rosterCostFor(id: string): number | null {
+  return draftState.mode === 'live' ? ownership.terms.get(id)?.cost ?? null : dataById.get(id)?.c ?? null;
+}
+
+/** Financial history is independent of current catalog prices and missing forms. */
+export function spentFor(coachId: string): number {
+  return (rosters[coachId] ?? []).reduce((sum,id) => sum + (rosterCostFor(id) ?? 0), 0);
+}
+
+/** Resolve required mega stone or item for a row. */
+export function requiredItemFor(row: CompactRow | null | undefined): string | null {
+  return requiredItemFallback(row, requiredItems);
+}
+
+function applyConfigMeta(cfg: RuntimeConfig | null | undefined): void {
+  if (!cfg || typeof cfg !== 'object') {
+    configMeta = null;
+    return;
+  }
+  configMeta = cfg;
+  if (cfg.items) {
+    items = { ...items, ...cfg.items };
+  }
+  if (cfg.assetBaseUrl != null) {
+    assetBaseUrl = String(cfg.assetBaseUrl).replace(/\/$/, '');
+  }
+}
+
+function loadStoredDraftState(): DraftState {
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        return migrateState(JSON.parse(raw), configMeta);
+      }
+    } catch {
+      // Fall back to default state on corrupt storage
+    }
+  }
+  return defaultState(configMeta);
+}
+
+function registerWindowCompatibilityHooks(): void {
+  if (typeof window === 'undefined') return;
+  Object.defineProperties(window, {
+    DATA: { get: () => data, configurable: true },
+    SPRITES: { get: () => sprites, configurable: true },
+    ITEM_SPRITES: { get: () => itemSprites, configurable: true },
+    REQUIRED_ITEMS: { get: () => requiredItems, configurable: true },
+    POINT_CAP: { get: () => pointCap, configurable:true },
+    PICK_COUNT: { get: () => pickCount, configurable:true },
+    GENERATED: { get: () => generated, configurable: true },
+    DATA_BY_ID: { get: () => dataById, configurable: true },
+    computed: { get: () => computed, configurable: true },
+    state: {
+      get: () => draftState,
+      set: (v: unknown) => {
+        draftState = migrateState(v, configMeta);
+        persistState();
+      },
+      configurable: true,
+    },
+  });
+  window.defaultState = () => defaultState(configMeta);
+  window.requiredItem = requiredItemFor;
+  window.selectMon = selectMon;
+  window.ensurePokemonDetail = ensurePokemonDetail;
+  window.spent = spentFor;
+  window.draftOrder = () => draftOrder;
+  window.undoPick = undoPick;
+  window.validatePick = validatePick;
+  window.validatePlanAdd = validatePlanAdd;
+  window.recordPick = recordPick;
+  window.safeWebUrl = safeWebUrl;
+  window.toggleSix = toggleSix;
+  window.score = scoreFor;
+  window.availableRows = () => filteredRows;
+  window.sortedRows = () => sortedFilteredRows;
+  window.userRoster = () => userRoster;
+  window.getRosters = () => rosters;
+}
+
+/** Validate and apply a catalog feed payload without wiping user draft state. */
+export async function applyCatalogUpdate(
+  rawFeed: unknown,
+  opts?: { persist?: boolean; silent?: boolean }
+): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
+  const validated = validateFeedPayload(rawFeed);
+  if (validated.ok === false) {
+    const errMsg = 'error' in validated ? validated.error : 'Invalid feed payload.';
+    if (!opts?.silent) showToast(`Catalog update failed: ${errMsg}`, true);
+    return { ok: false, error: errMsg };
+  }
+
+  const applied = applyCatalogPayload(validated.feed.data, {
+    ...draftState,
+    ...(draftState.mode === 'live' ? {
+      liveLeagueRules: draftState.liveLeagueRules ?? pinnedRules(undefined, configMeta),
+      transactions: stabilizeTransactions(draftState.transactions, rawById),
+    } : {}),
+  }, validated.feed);
+  rawData = applied.data;
+  draftState = applied.state;
+  requiredItems = applied.requiredItems;
+  if (applied.wikiDex) wikiDex = applied.wikiDex;
+  if (applied.tournamentLenses) tournamentLenses = applied.tournamentLenses;
+  if (applied.config) applyConfigMeta(applied.config);
+  generated = applied.generated;
+
+  persistState();
+
+  if (opts?.persist !== false) {
+    try {
+      await saveCatalogFeed(validated.feed);
+    } catch {
+      // IndexedDB unavailability should not fail in-memory update
+    }
+  }
+
+  if (!opts?.silent) {
+    showToast(`Catalog updated (${applied.data.length} forms · ${applied.generated || 'latest'}).`);
+  }
+  return { ok: true, count: applied.data.length };
+}
+
+/** Fetch a JSON feed (e.g., latest-model.json or legacy draft_value_model.json) from a URL and apply it. */
+export async function fetchFeedFromUrl(
+  url: string
+): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
+  const cleanUrl = String(url || '').trim();
+  if (!cleanUrl) {
+    const err = 'Provide a feed URL.';
+    showToast(err, true);
+    return { ok: false, error: err };
+  }
+  try {
+    const res = await fetch(cleanUrl, { cache: 'no-store' });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const raw = (await res.json()) as unknown;
+    return await applyCatalogUpdate(raw, { persist: true });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    showToast(`Feed fetch failed: ${msg}`, true);
+    return { ok: false, error: msg };
+  }
+}
+
+/** Load Wiki data without restarting the planner or touching persisted draft state. */
+export async function loadWikiDex(): Promise<boolean> {
+  if (wikiDex) return true;
+  if (wikiLoading || typeof window === 'undefined' || window.offlineBundle) return false;
+
+  wikiLoading = true;
+  try {
+    const response = await fetch('/api/wiki', { cache: 'no-store' });
+    if (!response.ok) return false;
+    const next = (await response.json()) as WikiDex | null;
+    if (!next || [next.pokemon, next.moves, next.abilities, next.items].some(
+      (bucket) => !bucket || typeof bucket !== 'object' || Array.isArray(bucket)
+    )) return false;
+    // A catalog import may have provided Wiki data while the request was pending.
+    if (!wikiDex) wikiDex = next;
+    return true;
+  } catch {
+    return false;
+  } finally {
+    wikiLoading = false;
+  }
+}
+
+/** Initialize the planner from offlineBundle or server APIs, cached IndexedDB feed, and localStorage state. */
+export async function initPlanner(): Promise<void> {
+  initError = null;
+  try {
+    if (typeof window !== 'undefined' && window.offlineBundle) {
+      const bundle = window.offlineBundle;
+      const rows = Array.isArray(bundle.data) ? bundle.data.map((r) => ({ ...r, _evLoaded: true })) : [];
+      rawData = rows;
+      sprites = bundle.sprites ? { ...bundle.sprites } : {};
+      itemSprites = bundle.itemSprites ? { ...bundle.itemSprites } : {};
+      requiredItems = bundle.requiredItems ? { ...bundle.requiredItems } : {};
+      for (const r of rows) {
+        if (r.i && !requiredItems[r.id]) requiredItems[r.id] = r.i;
+      }
+      generated = bundle.generated ?? null;
+      applyConfigMeta(bundle.config ?? null);
+      if (bundle.wikiDex) wikiDex = bundle.wikiDex as unknown as WikiDex;
+      if (bundle.tournamentLenses) {
+        tournamentLenses = bundle.tournamentLenses as unknown as TournamentLenses;
+      }
+    } else {
+      try {
+        const [bootRes, lensesRes] = await Promise.all([
+          fetch('/api/bootstrap', { cache: 'no-store' }),
+          fetch('/api/lenses', { cache: 'no-store' }).catch(() => null),
+          loadWikiDex(),
+        ]);
+        if (!bootRes.ok) throw new Error(`Bootstrap failed: HTTP ${bootRes.status}`);
+        const boot = (await bootRes.json()) as {
+          data?: CompactRow[];
+          config?: RuntimeConfig;
+          generated?: string | null;
+        };
+        const rows = Array.isArray(boot.data) ? boot.data : [];
+        rawData = rows;
+        for (const r of rows) {
+          if (r.i && !requiredItems[r.id]) requiredItems[r.id] = r.i;
+        }
+        applyConfigMeta(boot.config ?? null);
+        generated = boot.generated ?? boot.config?.generated ?? null;
+
+        if (lensesRes?.ok) {
+          tournamentLenses = (await lensesRes.json()) as TournamentLenses;
+        }
+      } catch (err) {
+        // Allow static/offline fallback via IndexedDB if API server is unavailable
+        const cached = await loadCatalogFeed().catch(() => null);
+        if (!cached) {
+          throw err;
+        }
+      }
+    }
+
+    draftState = loadStoredDraftState();
+    if (draftState.mode === 'live' && data.length) {
+      draftState.transactions = stabilizeTransactions(draftState.transactions, rawById);
+      persistState();
+    }
+
+    // Check IndexedDB for a newer cached catalog feed
+    const cachedFeed = await loadCatalogFeed().catch(() => null);
+    if (cachedFeed && (data.length === 0 || isNewerTimestamp(cachedFeed.generated, generated))) {
+      await applyCatalogUpdate(cachedFeed, { persist: false, silent: true });
+    }
+
+    registerWindowCompatibilityHooks();
+    ready = true;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    initError = msg;
+    showToast(`Startup failed: ${msg}`, true);
+    throw err;
+  }
+}
+
+/** Lazily fetch full competitive evidence details for a Pokémon row when online. */
+export async function ensurePokemonDetail(id: string): Promise<CompactRow | null> {
+  const row = rawById.get(id);
+  if (!row) return null;
+  if (row._evLoaded || (typeof window !== 'undefined' && window.offlineBundle)) {
+    row._evLoaded = true;
+    return dataById.get(id) ?? row;
+  }
+  const existing = detailInFlight.get(id);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    try {
+      const res = await fetch(`/api/pokemon/${encodeURIComponent(id)}`, { cache: 'no-store' });
+      if (res.ok) {
+        const detail = (await res.json()) as Partial<CompactRow>;
+        if (detail && typeof detail === 'object') {
+          Object.assign(row, detail, { _evLoaded: true });
+        }
+      }
+    } catch {
+      // Ignore detail fetch failure and return compact row
+    } finally {
+      detailInFlight.delete(id);
+    }
+    return dataById.get(id) ?? row;
+  })();
+
+  detailInFlight.set(id, promise);
+  return promise;
+}
+
+/** Select a Pokémon in the inspector and trigger lazy evidence fetch if needed. */
+export async function selectMon(id: string | null): Promise<CompactRow | null> {
+  draftState.selectedId = id;
+  persistState();
+  if (!id) return null;
+  return ensurePokemonDetail(id);
+}
+
+/** Validate adding a Pokémon in live draft mode for `coachIndex`. Returns error string or null. */
+export function validatePick(row: CompactRow | null | undefined, coachIndex: number): string | null {
+  if (!row) return 'Select a Pokémon.';
+  if (mdPending(row)) return 'M-D addition. CTCL hasn’t priced it yet.';
+  if (!legal(row)) return 'CTCL rules exclude this form.';
+  if (row.c == null || !Number.isFinite(row.c) || row.c <= 0) {
+    return 'No CTCL point cost.';
+  }
+  if (pickedIds.has(row.id)) return 'Already drafted.';
+  if (pickedSpecies.has(row.s)) {
+    return `${row.s} is already drafted; duplicate species and regional variants are not allowed.`;
+  }
+  const coach = draftState.coaches[coachIndex];
+  if (!coach) return 'No coach is on the clock.';
+  const roster = rosters[coach.id] || [];
+  if (budgetStatusFor(coach.id) === 'unknown') return 'A historical acquisition price is unknown; the cap cannot be verified.';
+  if (roster.length >= pickCount) return `This coach already has ${pickCount} picks.`;
+  if (spentFor(coach.id) + row.c > pointCap) {
+    return `This pick would put ${coach.name} over the ${pointCap}-point cap.`;
+  }
+  return null;
+}
+
+/** Validate adding a Pokémon in pre-draft planning mode. Returns error string or null. */
+export function validatePlanAdd(row: CompactRow | null | undefined): string | null {
+  if (!row) return 'Select a Pokémon.';
+  if (mdPending(row)) return 'M-D addition. CTCL hasn’t priced it yet.';
+  if (!legal(row)) return 'CTCL rules exclude this form.';
+  if (row.c == null || !Number.isFinite(row.c) || row.c <= 0) {
+    return 'No CTCL point cost.';
+  }
+  if (planIds.has(row.id)) return 'Already on your planned roster.';
+  if (planSpecies.has(row.s)) {
+    return `${row.s} is already in your plan; duplicate species and regional variants are not allowed.`;
+  }
+  if (draftState.planRoster.length >= pickCount) {
+    return `Your planning roster already has ${pickCount} picks.`;
+  }
+  if (spentFor('__you__') + row.c > pointCap) {
+    return `This pick would put your plan over the ${pointCap}-point cap.`;
+  }
+  return null;
+}
+
+/** Add the selected (or specified) Pokémon to the pre-draft planning roster. */
+export function addToPlan(id = draftState.selectedId): boolean {
+  const row = id ? dataById.get(id) : null;
+  const err = validatePlanAdd(row);
+  if (err || !row) {
+    showToast(err || 'Select a Pokémon.', true);
+    return false;
+  }
+  draftState.planRoster = [...draftState.planRoster, row.id];
+  const item = requiredItemFor(row);
+  if (item) draftState.items = { ...draftState.items, [row.id]: item };
+  draftState.selectedId = null;
+  persistState();
+  showToast(`${row.n} added to your plan.`);
+  return true;
+}
+
+/** Remove a Pokémon from the pre-draft planning roster. */
+export function removeFromPlan(id: string): void {
+  draftState.planRoster = draftState.planRoster.filter((x) => x !== id);
+  const nextItems = { ...draftState.items };
+  delete nextItems[id];
+  draftState.items = nextItems;
+  draftState.battleSix = draftState.battleSix.filter((x) => x !== id);
+  persistState();
+}
+
+/** Draft a Pokémon for a specific coach index during live draft. */
+export function draftForCoach(pokemonId: string | null, coachIndex: number): boolean {
+  const turn = currentTurn;
+  if (!turn || turn.coachIndex !== coachIndex) return false;
+  const row = pokemonId ? dataById.get(pokemonId) : null;
+  const err = validatePick(row, coachIndex);
+  if (err || !row || row.c == null) {
+    showToast(err || 'Select a Pokémon.', true);
+    return false;
+  }
+  const coach = draftState.coaches[coachIndex];
+  draftState.picks = [
+    ...draftState.picks,
+    { round: turn.round, coachId: coach.id, pokemonId: row.id, species: row.s, cost: row.c },
+  ];
+  draftState.draftLog = [
+    ...(draftState.draftLog || []),
+    { at: new SvelteDate().toISOString(), round: turn.round, coach: coach.name, pokemon: row.n, cost: row.c },
+  ];
+  const item = requiredItemFor(row);
+  if (item) draftState.items = { ...draftState.items, [row.id]: item };
+  draftState.selectedId = null;
+  if (draftState.picks.length === draftState.coaches.length * pickCount) {
+    draftState.completedAt = new SvelteDate().toISOString();
+  }
+  persistState();
+  showToast(`${coach.name} drafted ${row.n}.`);
+  return true;
+}
+
+/** Record a pick for the coach currently on the clock. */
+export function recordPick(): boolean {
+  const turn = currentTurn;
+  if (!turn) {
+    showToast('The draft is complete.', true);
+    return false;
+  }
+  return draftForCoach(draftState.selectedId, turn.coachIndex);
+}
+
+/** Undo the most recent live pick (before transactions begin). */
+export function undoPick(): boolean {
+  if (!draftState.picks.length) return false;
+  if (draftState.transactions.length) {
+    showToast('Undo closes once roster moves begin.', true);
+    return false;
+  }
+  const last = draftState.picks[draftState.picks.length - 1];
+  draftState.picks = draftState.picks.slice(0, -1);
+  if (!draftState.planRoster.includes(last.pokemonId)) {
+    const nextItems = { ...draftState.items };
+    delete nextItems[last.pokemonId];
+    draftState.items = nextItems;
+  }
+  draftState.completedAt = null;
+  draftState.battleSix = draftState.battleSix.filter((id) => id !== last.pokemonId);
+  persistState();
+  showToast('Last pick undone.');
+  return true;
+}
+
+/** Append one exact form to each explicitly chosen shortlist, preserving every other list and rank. */
+export function saveToRoleShortlists(id: string, roles: readonly string[]): string[] {
+  if (!dataById.has(id)) return [];
+  const entries: [string, string[]][] = [];
+  for (const role of new SvelteSet(roles.map(name => name.trim()).filter(Boolean))) {
+    const list = Object.hasOwn(draftState.roleChains, role) ? draftState.roleChains[role] : [];
+    if (!list.includes(id)) entries.push([role, [...list, id]]);
+  }
+  if (entries.length) {
+    draftState.roleChains = { ...draftState.roleChains, ...Object.fromEntries(entries) };
+    persistState();
+  }
+  return entries.map(([role]) => role);
+}
+
+/** Edit memberships of an already saved exact form. Surviving ranks and independent saves stay untouched. */
+export function setSavedCandidateRoles(id: string, roles: readonly string[]): void {
+  if (!draftState.watchlist.includes(id) && !Object.hasOwn(draftState.interestPool, id) &&
+      !roleShortlistedIds.has(id)) return;
+  const wanted = new SvelteSet(roles.filter(Boolean));
+  const next = { ...draftState.roleChains };
+  let changed = false;
+  for (const name of new SvelteSet([...Object.keys(next), ...wanted])) {
+    const list = Object.hasOwn(next, name) ? next[name] : [];
+    if (list.includes(id) === wanted.has(name)) continue;
+    Object.defineProperty(next, name, {
+      value: wanted.has(name) ? [...list, id] : list.filter(entry => entry !== id),
+      enumerable: true, writable: true, configurable: true,
+    });
+    changed = true;
+  }
+  if (changed) {
+    draftState.roleChains = next;
+    persistState();
+  }
+}
+
+/** Remove from saved candidate sources only; never alter a flow, draft ledger, plan, or compare tray. */
+export function removeSavedCandidate(id: string): void {
+  draftState.roleChains = Object.fromEntries(Object.entries(draftState.roleChains)
+    .map(([name, ids]) => [name, ids.includes(id) ? ids.filter(entry => entry !== id) : ids]));
+  draftState.watchlist = draftState.watchlist.filter(entry => entry !== id);
+  if (Object.hasOwn(draftState.interestPool, id)) {
+    const next = { ...draftState.interestPool };
+    delete next[id];
+    draftState.interestPool = next;
+  }
+  persistState();
+}
+
+/** Save an inspected form without toggling off an existing shortlist membership. */
+export function saveToShortlist(id: string, role?: string): void {
+  if (!dataById.has(id)) return;
+  if (role?.trim()) {
+    saveToRoleShortlists(id, [role]);
+  } else if (!roleShortlistedIds.has(id) && !draftState.watchlist.includes(id)) {
+    draftState.watchlist = [...draftState.watchlist, id];
+    persistState();
+  }
+}
+
+export function setDraftFlowOptions(path: readonly string[], round: number, options: readonly DraftFlowOption[]): void {
+  if (round > pickCount) return;
+  draftState.draftFlow = editFlowOptions(draftState.draftFlow, path, round, options);
+  persistState();
+}
+
+export function clearDraftFlowOverride(path: readonly string[], round: number): void {
+  if (round > pickCount) return;
+  draftState.draftFlow = editFlowOptions(draftState.draftFlow, path, round, null);
+  persistState();
+}
+
+/** Toggle watchlist membership for a Pokémon ID. */
+export function toggleWatch(id: string): void {
+  // Role membership already implies Watching. Preserve any existing standalone watch.
+  if (roleShortlistedIds.has(id)) return;
+  const exists = draftState.watchlist.includes(id);
+  draftState.watchlist = exists ? draftState.watchlist.filter((x) => x !== id) : [...draftState.watchlist, id];
+  persistState();
+}
+
+/** Toggle Battle Six membership for a Pokémon ID (max 6). */
+export function toggleSix(id: string): void {
+  if (draftState.battleSix.includes(id)) {
+    draftState.battleSix = draftState.battleSix.filter((x) => x !== id);
+  } else {
+    if (!userRoster.includes(id)) {
+      showToast('Choose a Pokémon on your current roster.', true);
+      return;
+    }
+    if (draftState.battleSix.length >= 6) {
+      showToast('Battle six is already full.', true);
+      return;
+    }
+    draftState.battleSix = [...draftState.battleSix, id];
+  }
+  persistState();
+}
+
+/** Toggle compare tray membership for a Pokémon ID (max 6). */
+export function toggleCompare(id: string): void {
+  if (draftState.compareIds.includes(id)) {
+    draftState.compareIds = draftState.compareIds.filter((x) => x !== id);
+  } else {
+    if (draftState.compareIds.length >= 6) {
+      showToast('Compare up to 6 Pokémon.', true);
+      return;
+    }
+    draftState.compareIds = [...draftState.compareIds, id];
+  }
+  persistState();
+}
+
+/** Assign or clear a Pokémon's interest pool bucket. */
+export function setInterestBucket(id: string, bucket: string): void {
+  const next = { ...draftState.interestPool };
+  if (!bucket) delete next[id];
+  else next[id] = bucket;
+  draftState.interestPool = next;
+  persistState();
+}
+
+/** Add a Pokémon ID to a role backup chain. */
+export function addToChain(role: string, id: string): void {
+  const list = Object.hasOwn(draftState.roleChains, role) ? draftState.roleChains[role] : [];
+  if (list.includes(id)) return;
+  draftState.roleChains = { ...draftState.roleChains, [role]: [...list, id] };
+  persistState();
+}
+
+/** Remove a Pokémon ID from a role backup chain. */
+export function removeFromChain(role: string, id: string): void {
+  const list = draftState.roleChains[role];
+  if (!list) return;
+  draftState.roleChains = {
+    ...draftState.roleChains,
+    [role]: list.filter((x) => x !== id),
+  };
+  persistState();
+}
+
+/** Move a Pokémon up or down inside a role backup chain. */
+export function moveInChain(role: string, id: string, dir: -1 | 1): void {
+  const list = [...(draftState.roleChains[role] || [])];
+  const idx = list.indexOf(id);
+  const nextIdx = idx + dir;
+  if (idx < 0 || nextIdx < 0 || nextIdx >= list.length) return;
+  [list[idx], list[nextIdx]] = [list[nextIdx], list[idx]];
+  draftState.roleChains = { ...draftState.roleChains, [role]: list };
+  persistState();
+}
+
+/** Reorder a Pokémon within a role backup chain via drag/drop. */
+export function reorderChain(role: string, fromId: string, toId: string): void {
+  if (fromId === toId) return;
+  const list = [...(draftState.roleChains[role] || [])];
+  const from = list.indexOf(fromId);
+  const to = list.indexOf(toId);
+  if (from < 0 || to < 0) return;
+  list.splice(from, 1);
+  list.splice(to, 0, fromId);
+  draftState.roleChains = { ...draftState.roleChains, [role]: list };
+  persistState();
+}
+
+export function previewRosterMove(op: Operation, week?: number, now = Date.now()) {
+  return previewTransaction(draftState, ownership, dataById, leagueRules, op, now, week);
+}
+
+function reconcileSix() {
+  draftState.battleSix = draftState.battleSix.filter(id => userRoster.includes(id));
+}
+
+/** Move only when effective; recheck ownership, cap, limits and clock at commit. */
+export function recordFreeAgent(drop: string, add: string, week?: number): boolean {
+  const check=previewRosterMove({type:'free-agent',drop,add},week);
+  if(check.ok === false){showToast(check.reason,true);return false;}
+  const row=dataById.get(add)!;
+  const items={...draftState.items};
+  delete items[drop];
+  const req=requiredItemFor(row);if(req) items[add]=req;
+  draftState.items=items;
+  draftState.transactions=[...draftState.transactions,{
+    type:'free-agent',drop,add,addCost:row.c!,addSpecies:row.s,
+    ...(week?{agreementWeek:week}:{}),at:new SvelteDate().toISOString(),
+  }];
+  reconcileSix();persistState();showToast('Free-agent move recorded.');return true;
+}
+
+export function recordTrade(partnerId: string, give: string, get: string, week?: number): boolean {
+  const check=previewRosterMove({type:'trade',partnerId,give,get},week);
+  if(check.ok === false){showToast(check.reason,true);return false;}
+  // Equipment stays with its exact Pokémon. Mandatory Mega stones cannot be swapped between forms.
+  for (const id of [give,get]) {
+    const required=requiredItemFor(dataById.get(id));
+    if(required) draftState.items={...draftState.items,[id]:required};
+  }
+  draftState.transactions=[...draftState.transactions,{
+    type:'trade',userId:userCoach!.id,partnerId,give,get,
+    ...(week?{agreementWeek:week}:{}),at:new SvelteDate().toISOString(),
+  }];
+  reconcileSix();persistState();showToast('Trade recorded.');return true;
+}
+
+/** Start a live draft with the provided coach names and 0-based user draft position. */
+export function startLiveDraft(names: string[], userPositionIndex: number): boolean {
+  const count = names.length;
+  if (!Number.isInteger(count) || count < 2 || count > 999) {
+    showToast('Enter a coach count from 2 to 999.', true);
+    return false;
+  }
+  if (!Number.isInteger(userPositionIndex) || userPositionIndex < 0 || userPositionIndex >= count) {
+    showToast('Choose a valid draft position.', true);
+    return false;
+  }
+  const cleanNames = names.map((n, i) => n.trim() || (i === 0 ? 'You' : `Coach ${i + 1}`));
+  if (new SvelteSet(cleanNames.map((n) => n.toLowerCase())).size !== cleanNames.length) {
+    showToast('Coach names must be unique.', true);
+    return false;
+  }
+  const userName = cleanNames[0];
+  const others = cleanNames.slice(1);
+  others.splice(userPositionIndex, 0, userName);
+
+  draftState.coaches = others.map((name) => ({ id: makeUid(), name }));
+  draftState.userIndex = userPositionIndex;
+  draftState.liveLeagueRules = pinnedRules(undefined, configMeta);
+  draftState.mode = 'live';
+  draftState.picks = [];
+  draftState.transactions = [];
+  draftState.completedAt = null;
+  draftState.battleSix = [];
+  draftState.selectedId = null;
+  draftState.draftLog = [];
+  draftState.createdAt = new SvelteDate().toISOString();
+  persistState();
+  dialogs.setup = false;
+  showToast(`Live draft started. You are pick ${userPositionIndex + 1} of ${count}.`);
+  return true;
+}
+
+/** Reset the entire planner back to a clean pre-draft state. */
+export function resetAll(): void {
+  draftState = defaultState(configMeta);
+  uiPrefs.page = 1;
+  persistState();
+  showToast('Planner reset to pre-draft mode.');
+}
+
+// Filter helpers — ALL filter updates reset uiPrefs.page = 1
+export function setFilter<K extends keyof FilterState>(key: K, value: FilterState[K]): void {
+  draftState.filters = { ...draftState.filters, [key]: value };
+  uiPrefs.page = 1;
+  persistState();
+}
+
+export function updateFilters(patch: Partial<FilterState>): void {
+  draftState.filters = { ...draftState.filters, ...patch };
+  uiPrefs.page = 1;
+  persistState();
+}
+
+export function toggleConfidenceFilter(tier: string): void {
+  const cur = draftState.filters.confidences || [];
+  const next = cur.includes(tier) ? cur.filter((c) => c !== tier) : [...cur, tier];
+  setFilter('confidences', next);
+}
+
+export function toggleTypeFilter(typeName: string): void {
+  const cur = draftState.filters.types || [];
+  const next = cur.includes(typeName) ? cur.filter((t) => t !== typeName) : [...cur, typeName];
+  setFilter('types', next);
+}
+
+export function toggleRoleFilter(roleName: string): void {
+  const cur = draftState.filters.roles || [];
+  const next = cur.includes(roleName) ? cur.filter((r) => r !== roleName) : [...cur, roleName];
+  setFilter('roles', next);
+}
+
+export function toggleRoleMode(): void {
+  setFilter('roleMode', draftState.filters.roleMode === 'AND' ? 'OR' : 'AND');
+}
+
+export function clearChip(key: string): void {
+  draftState.filters = clearFilterChip(draftState.filters, key);
+  uiPrefs.page = 1;
+  persistState();
+}
+
+export function replaceBoardFilters(filters: FilterState): void {
+  draftState.filters = normalizeFilters(filters);
+  uiPrefs.page = 1;
+  persistState();
+}
+
+export function resetFilters(): void {
+  replaceBoardFilters(defaultFilters());
+}
+
+export function changeBoardView(edit: ViewEdit) {
+  const result = editBoardViews(savedViews, edit);
+  if ('error' in result) return result;
+  savedViews = result.views;
+  const viewsPersisted = persistSavedViews(result.views);
+  if (edit.type !== 'rename' && edit.type !== 'delete') return { ...result, persisted: viewsPersisted };
+  const existing = 'saved:' + edit.name;
+  if (!Object.values(viewPreferences.shortcuts).includes(existing)) return { ...result, persisted: viewsPersisted };
+  viewPreferences = normalizeViewPreferences(replaceViewShortcutRef(viewPreferences, existing,
+    result.name ? 'saved:' + result.name : null), savedViews);
+  const bindingsPersisted = persistViewPreferences(viewPreferences);
+  return { ...result, persisted: viewsPersisted && bindingsPersisted };
+}
+
+export function assignViewShortcut(key: ViewKey, ref: string): boolean {
+  viewPreferences = normalizeViewPreferences({
+    ...viewPreferences,
+    shortcuts: { ...viewPreferences.shortcuts, [key]: ref },
+  }, savedViews);
+  return persistViewPreferences(viewPreferences);
+}
+
+export function setBuiltinViewHidden(ref: string, hidden: boolean): boolean {
+  const id = ref.startsWith('builtin:') ? ref.slice('builtin:'.length) : '';
+  if (!isBuiltinViewId(id)) return false;
+  const hiddenBuiltins = hidden ? [...viewPreferences.hiddenBuiltins, id] : viewPreferences.hiddenBuiltins.filter(view => view !== id);
+  viewPreferences = normalizeViewPreferences({ ...viewPreferences, hiddenBuiltins }, savedViews);
+  return persistViewPreferences(viewPreferences);
+}
+
+export function setLens(lens: DraftLens): void {
+  draftState.lens = lens;
+  persistState();
+}
+
+export function setWeight(key: keyof DraftWeights, value: number): void {
+  draftState.weights = { ...draftState.weights, [key]: value };
+  persistState();
+}
+
+export function setPlanRoleRules(rules: RoleRule[]): void {
+  draftState.roleRules = normalizeRoleRules(rules);
+  persistState();
+}
+
+export function setRoleNeed(role: string, checked: boolean): void {
+  draftState.roleNeeds = { ...draftState.roleNeeds, [role]: checked };
+  persistState();
+}
+
+export function setNotes(notes: string): void {
+  draftState.notes = notes;
+  persistState();
+}
+
+// Panel layout helpers
+export function setTheme(value: ThemePreference): void {
+  uiPrefs.theme = normalizeTheme(value);
+  writeTheme(uiPrefs.theme);
+}
+
+export function toggleCrt(): void {
+  uiPrefs.crt = !uiPrefs.crt;
+  try { localStorage.setItem(CRT_PREF_KEY, uiPrefs.crt ? 'on' : 'off'); } catch { /* Display works for this session. */ }
+}
+
+export function setPanelCollapsed(id: string, collapsed: boolean): void {
+  layoutState = {
+    ...layoutState,
+    collapsed: { ...layoutState.collapsed, [id]: collapsed },
+  };
+  saveLayoutToStorage(layoutState);
+}
+
+export function setLayoutColumns(columns: PanelLayoutState['columns']): void {
+  layoutState = { ...layoutState, columns };
+  saveLayoutToStorage(layoutState);
+}
+
+export function resetPanelLayout(): void {
+  layoutState = defaultLayoutState();
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.removeItem(LAYOUT_KEY);
+    } catch {
+      // Ignore
+    }
+  }
+  showToast('Panel layout reset.');
+}
+
+// Plan storage & Backup helpers
+export async function savePlanNamed(name: string): Promise<boolean> {
+  const res = await writePlan(name, draftState);
+  if (res.ok) {
+    showToast(`Plan "${res.name}" saved (${res.storage === 'server' ? 'server' : 'offline'}).`);
+    return true;
+  }
+  showToast('Plan save failed.', true);
+  return false;
+}
+
+export async function loadPlanNamed(name: string): Promise<boolean> {
+  const loaded = await readPlan(name);
+  if (!loaded) {
+    showToast(`Plan "${name}" not found.`, true);
+    return false;
+  }
+  draftState = migrateState(loaded, configMeta);
+  uiPrefs.page = 1;
+  persistState();
+  showToast(`Plan "${name}" loaded.`);
+  return true;
+}
+
+export async function diffPlanNamed(name: string): Promise<string> {
+  const other = await readPlan(name);
+  if (!other) return `Plan "${name}" not found.`;
+  const curSet = new SvelteSet<string>(draftState.planRoster || []);
+  const othSet = new SvelteSet<string>(other.planRoster || []);
+  const added = [...curSet].filter((x) => !othSet.has(x));
+  const removed = [...othSet].filter((x) => !curSet.has(x));
+  return `Diff vs "${name}": +[${added.join(', ') || 'none'}] -[${removed.join(', ') || 'none'}]`;
+}
+
+export async function listSavedPlanNames(): Promise<string[]> {
+  return listPlans();
+}
+
+export function exportFullPlanBackup(filename = 'CTCL_M-D_Backup.json'): string {
+  const payload = exportFullBackup(draftState, savedViews, layoutState, viewPreferences);
+  const json = exportJson(payload, filename);
+  showToast(`${filename} exported.`);
+  return json;
+}
+
+export function importFullPlanBackup(raw: unknown): void {
+  const imported = importFullBackup(raw, configMeta);
+  draftState = imported.state;
+  uiPrefs.page = 1;
+  persistState();
+  if (imported.savedViews) {
+    savedViews = imported.savedViews;
+    persistSavedViews(savedViews);
+  }
+  if (imported.viewPreferences || imported.savedViews) {
+    viewPreferences = normalizeViewPreferences(imported.viewPreferences ?? viewPreferences, savedViews);
+    persistViewPreferences(viewPreferences);
+  }
+  if (imported.layout !== undefined && imported.layout !== null) {
+    layoutState = imported.layout;
+    saveLayoutToStorage(layoutState);
+  }
+  showToast('Backup imported.');
+}
+
+export function exportRosterAsCsv(): string {
+  const csv = exportCsv({
+    rosterIds: userRoster,
+    rosterCostFor,
+    dataById,
+    computedMap: computed,
+    requiredItems,
+    coachName: userCoach?.name,
+  });
+  showToast('CSV exported.');
+  return csv;
+}
+
+export function openWikiDialog(kind: WikiKind = 'move', key = ''): void {
+  wikiRequest = { kind, key };
+}
+
+/** Reactive store facade for Svelte UI components. */
+export const store = {
+  get draftState() {
+    return draftState;
+  },
+  set draftState(next: DraftState) {
+    draftState = next;
+    persistState();
+  },
+  get data() {
+    return data;
+  },
+  get dataById() {
+    return dataById;
+  },
+  get sprites() {
+    return sprites;
+  },
+  get itemSprites() {
+    return itemSprites;
+  },
+  get requiredItems() {
+    return requiredItems;
+  },
+  get items() {
+    return items;
+  },
+  get assetBaseUrl() {
+    return assetBaseUrl;
+  },
+  get configMeta() {
+    return configMeta;
+  },
+  get generated() {
+    return generated;
+  },
+  get wikiDex() {
+    return wikiDex;
+  },
+  get wikiLoading() {
+    return wikiLoading;
+  },
+  get canRetryWiki() {
+    return typeof window !== 'undefined' && !window.offlineBundle;
+  },
+  loadWikiDex,
+  get tournamentLenses() {
+    return tournamentLenses;
+  },
+  get uiPrefs() {
+    return uiPrefs;
+  },
+  get draftSaveStatus() { return draftSaveStatus; },
+  get draftSaveFailed() { return draftSaveStatus === 'error'; },
+  get layoutState() {
+    return layoutState;
+  },
+  get savedViews() {
+    return savedViews;
+  },
+  get viewPreferences() {
+    return viewPreferences;
+  },
+  get toastState() {
+    return toastState;
+  },
+  get dialogs() {
+    return dialogs;
+  },
+  get wikiRequest() {
+    return wikiRequest;
+  },
+  get wikiPrefs() {
+    return wikiPrefs;
+  },
+  get evidenceMinPct() {
+    return evidenceMinPct;
+  },
+  set evidenceMinPct(v: number) {
+    evidenceMinPct = v;
+  },
+  get compareDiffOnly() {
+    return compareDiffOnly;
+  },
+  set compareDiffOnly(v: boolean) {
+    compareDiffOnly = v;
+  },
+  get ready() {
+    return ready;
+  },
+  get initError() {
+    return initError;
+  },
+  get pointCap() {
+    return pointCap;
+  },
+  get pickCount() {
+    return pickCount;
+  },
+  get defaultRoles() {
+    return defaultRoles;
+  },
+  get defaultRoleNeeds() {
+    return defaultRoleNeeds;
+  },
+  get bigBoardRoles() { return bigBoardRoles; },
+  get allRoles() {
+    return allRoles;
+  },
+  get computed() {
+    return computed;
+  },
+  isRoleShortlisted: (id: string) => roleShortlistedIds.has(id),
+  get pickedIds() {
+    return pickedIds;
+  },
+  get pickedSpecies() {
+    return pickedSpecies;
+  },
+  get planIds() {
+    return planIds;
+  },
+  get planSpecies() {
+    return planSpecies;
+  },
+  get draftOrder() {
+    return draftOrder;
+  },
+  get currentTurn() {
+    return currentTurn;
+  },
+  get rosters() {
+    return rosters;
+  },
+  get userCoach() {
+    return userCoach;
+  },
+  get userRoster() {
+    return userRoster;
+  },
+  get allRosteredIds() {
+    return allRosteredIds;
+  },
+  get selectedRow() {
+    return selectedRow;
+  },
+  get filteredRows() {
+    return filteredRows;
+  },
+  get sortedFilteredRows() {
+    return sortedFilteredRows;
+  },
+  get confidenceCounts() {
+    return confidenceCounts;
+  },
+  get filterChips() {
+    return filterChips;
+  },
+  get legalRowsCount() {
+    return legalRowsCount;
+  },
+  initPlanner,
+  applyCatalogUpdate,
+  fetchFeedFromUrl,
+  ensurePokemonDetail,
+  selectMon,
+  scoreFor,
+  spentFor,
+  requiredItemFor,
+  validatePick,
+  validatePlanAdd,
+  addToPlan,
+  removeFromPlan,
+  draftForCoach,
+  recordPick,
+  undoPick,
+  saveToShortlist,
+  saveToRoleShortlists,
+  setSavedCandidateRoles,
+  removeSavedCandidate,
+  setDraftFlowOptions,
+  clearDraftFlowOverride,
+  toggleWatch,
+  toggleSix,
+  toggleCompare,
+  setInterestBucket,
+  addToChain,
+  removeFromChain,
+  moveInChain,
+  reorderChain,
+  rosterCostFor,
+  rosterSpeciesFor,
+  budgetStatusFor,
+  previewRosterMove,
+  recordFreeAgent,
+  recordTrade,
+  startLiveDraft,
+  resetAll,
+  setFilter,
+  updateFilters,
+  toggleConfidenceFilter,
+  toggleTypeFilter,
+  toggleRoleFilter,
+  toggleRoleMode,
+  clearChip,
+  resetFilters,
+  replaceBoardFilters,
+  changeBoardView,
+  assignViewShortcut,
+  setBuiltinViewHidden,
+  setLens,
+  setWeight,
+  setPlanRoleRules,
+  setRoleNeed,
+  setNotes,
+  toggleCrt,
+  setTheme,
+  setPanelCollapsed,
+  setLayoutColumns,
+  resetPanelLayout,
+  savePlanNamed,
+  loadPlanNamed,
+  diffPlanNamed,
+  listSavedPlanNames,
+  exportFullPlanBackup,
+  importFullPlanBackup,
+  exportRosterAsCsv,
+  openWikiDialog,
+  showToast,
+};

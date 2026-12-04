@@ -1,0 +1,1 @@
+VGC Draft Planner public source snapshot. See README.md for scope and deployment.

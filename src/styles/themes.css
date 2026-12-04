@@ -1,0 +1,130 @@
+/* Planner chrome only. Pokémon type-chip palettes remain fixed in type-colors.css. */
+:root,
+html[data-theme="retro"],
+.theme-preview[data-theme="retro"] {
+  color-scheme: dark;
+  --bg: #06130b;
+  --panel: #0b1f13;
+  --panel2: #102a1a;
+  --line: #1a472a;
+  --line2: #2a663f;
+  --text: #e6f4ea;
+  --muted: #9bc4a8;
+  --accent: #40ff70;
+  --accent2: #40e4e4;
+  --warn: #ffd700;
+  --bad: #ff5555;
+  --good: #40ff70;
+  --sel: #ffd700;
+  --taken: #ff5555;
+  --control: #6080ff;
+  --special: #ff60ff;
+  --item: #40e4e4;
+  --cost: #ffd700;
+  --grid: #2a663f;
+  --chrome-bg: #040d07;
+  --surface-inset: #08170e;
+  --surface-highlight: #0f2e1a;
+  --action-hover: #70ff98;
+  --surface-selected: #1f2408;
+  --row-stripe: #09190f;
+  --row-hover: #13341f;
+  --surface-danger: #2a1111;
+  --surface-warning: #26220a;
+  --dialog-shadow: #020804;
+  --dialog-backdrop: rgba(3, 12, 7, 0.85);
+  --surface-success: #0a2414;
+  --surface-note: #092014;
+  --surface-info: #0c2626;
+  --table-head: #10241a;
+  --table-active: #14291b;
+  --crt-line: rgb(0 0 0 / 26%);
+  --crt-vignette: rgb(0 0 0 / 24%);
+  --crt-glow: rgb(64 255 112 / 55%);
+}
+
+html[data-theme="midnight"],
+.theme-preview[data-theme="midnight"] {
+  color-scheme: dark;
+  --bg: #0d1728;
+  --panel: #14233a;
+  --panel2: #1a2e49;
+  --line: #314864;
+  --line2: #537696;
+  --text: #e9f2ff;
+  --muted: #aabfd9;
+  --accent: #83cdff;
+  --accent2: #8de3e4;
+  --warn: #ffd779;
+  --bad: #ff98a8;
+  --good: #83e7ba;
+  --sel: #ffe39a;
+  --taken: #ff98a8;
+  --control: #a6b9ff;
+  --special: #efaaff;
+  --item: #8de3e4;
+  --cost: #ffd779;
+  --grid: #537696;
+  --chrome-bg: #0e1727;
+  --surface-inset: #111e31;
+  --surface-highlight: #17304c;
+  --action-hover: #a7ddff;
+  --surface-selected: #263047;
+  --row-stripe: #132239;
+  --row-hover: #213856;
+  --surface-danger: #422333;
+  --surface-warning: #372d1c;
+  --dialog-shadow: #060a13;
+  --dialog-backdrop: rgb(5 11 23 / 78%);
+  --surface-success: #14352f;
+  --surface-note: #152c3c;
+  --surface-info: #173440;
+  --table-head: #182a43;
+  --table-active: #203551;
+  --crt-line: rgb(5 9 20 / 18%);
+  --crt-vignette: rgb(0 0 0 / 28%);
+  --crt-glow: rgb(116 182 240 / 36%);
+}
+
+html[data-theme="daylight"],
+.theme-preview[data-theme="daylight"] {
+  color-scheme: light;
+  --bg: #f7f9fd;
+  --panel: #ffffff;
+  --panel2: #edf2f8;
+  --line: #a8b8ca;
+  --line2: #657d96;
+  --text: #17273b;
+  --muted: #465d74;
+  --accent: #146858;
+  --accent2: #125c72;
+  --warn: #785000;
+  --bad: #a1213a;
+  --good: #146858;
+  --sel: #694600;
+  --taken: #a1213a;
+  --control: #2546a0;
+  --special: #743476;
+  --item: #125c72;
+  --cost: #785000;
+  --grid: #657d96;
+  --chrome-bg: #e5ecf5;
+  --surface-inset: #ebf0f7;
+  --surface-highlight: #daeee9;
+  --action-hover: #12584a;
+  --surface-selected: #e8e3d6;
+  --row-stripe: #eef3f9;
+  --row-hover: #dae7f4;
+  --surface-danger: #fce4e8;
+  --surface-warning: #faefd4;
+  --dialog-shadow: #526582;
+  --dialog-backdrop: rgb(19 36 56 / 58%);
+  --surface-success: #e0efe9;
+  --surface-note: #e5edf5;
+  --surface-info: #dfeefa;
+  --table-head: #e3ebf5;
+  --table-active: #dce8f6;
+  --crt-line: rgb(47 69 91 / 8%);
+  --crt-vignette: rgb(61 82 110 / 12%);
+  --crt-glow: rgb(71 117 143 / 25%);
+}

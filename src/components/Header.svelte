@@ -1,0 +1,283 @@
+<script lang="ts">
+  import { roleLabel } from '../lib/roleLabel.ts';
+  import { publicProfile } from '../lib/profile.ts';
+  import type { Snippet } from 'svelte';
+  import type { DraftLens } from '../../shared/types.ts';
+  import { rolesOf } from '../../shared/scoring.ts';
+  import { store } from '../lib/state.svelte.ts';
+
+  let { board, tabs }: {board: boolean; tabs: Snippet} = $props();
+
+  let nowMs = $state(Date.now());
+
+  const isPreDraft = $derived(store.draftState.mode === 'pre-draft');
+  const coaches = $derived(store.draftState.coaches);
+  const picks = $derived(store.draftState.picks);
+  const done = $derived(
+    !isPreDraft && coaches.length > 0 && picks.length === coaches.length * store.pickCount
+  );
+  const turn = $derived(store.currentTurn);
+
+  const statusText = $derived(
+    isPreDraft ? 'Pre-draft planning' : done ? 'Draft complete' : 'Draft live'
+  );
+  const statusLive = $derived(isPreDraft || !done);
+
+  const currentCoachText = $derived(
+    isPreDraft ? 'Planning mode' : turn ? coaches[turn.coachIndex]?.name ?? '—' : '—'
+  );
+  const currentPickText = $derived(
+    isPreDraft
+      ? 'Plan before the draft starts.'
+      : turn
+        ? `Round ${turn.round} · Pick ${picks.length + 1} of ${coaches.length * store.pickCount}`
+        : done
+          ? 'All picks recorded'
+          : 'Draft not started'
+  );
+
+  const budgetStatus = $derived(store.userCoach ? store.budgetStatusFor(store.userCoach.id) : 'recorded');
+  const budget = $derived(
+    store.userCoach ? store.pointCap - store.spentFor(store.userCoach.id) : store.pointCap
+  );
+  const budgetPct = $derived(
+    Math.max(0, Math.min(100, (budget / (store.pointCap || 1)) * 100))
+  );
+  const rosterCount = $derived(store.userRoster.length);
+
+  const graceMs = $derived.by(() => {
+    if (!store.draftState.completedAt) return null;
+    const end = 24 * 60 * 60 * 1000 - (nowMs - new Date(store.draftState.completedAt).getTime());
+    return Math.max(0, end);
+  });
+  const graceClockText = $derived.by(() => {
+    if (graceMs == null) return '—';
+    if (!graceMs) return 'Ended';
+    const h = Math.floor(graceMs / 3600000);
+    const m = Math.floor((graceMs % 3600000) / 60000);
+    return `${h}h ${m}m`;
+  });
+  const graceSubText = $derived(
+    graceMs == null
+      ? 'Starts after final pick'
+      : graceMs
+        ? '24-hour post-draft window'
+        : 'Grace window closed'
+  );
+
+  $effect(() => {
+    if (!store.draftState.completedAt) return;
+    nowMs = Date.now();
+    const timer = setInterval(() => {
+      nowMs = Date.now();
+    }, 30000);
+    return () => clearInterval(timer);
+  });
+
+  function toggleViewMode() {
+    store.uiPrefs.viewMode = store.uiPrefs.viewMode === 'cards' ? 'table' : 'cards';
+  }
+
+  const scoutingCards = $derived.by(() => {
+    if (isPreDraft) return [];
+    const order = store.draftOrder;
+    const rosters = store.rosters;
+    return coaches.map((coach, index) => {
+      const ids = rosters[coach.id] || [];
+      const left = store.pointCap - store.spentFor(coach.id);
+      const roles = [
+        ...new Set(
+          ids.flatMap(id => {
+            const r = store.dataById.get(id);
+            return r ? rolesOf(r) : [];
+          })
+        ),
+      ];
+      const last = ids.length ? store.dataById.get(ids[ids.length - 1]) ?? null : null;
+      const next = order.find(
+        (x, orderIdx) => x.coachIndex === index && orderIdx >= picks.length
+      );
+      return {
+        coach,
+        index,
+        ids,
+        left,
+        budgetStatus: store.budgetStatusFor(coach.id),
+        roles,
+        last,
+        next,
+        isYou: index === store.draftState.userIndex,
+        onClock: turn?.coachIndex === index,
+      };
+    });
+  });
+</script>
+
+<header class="topbar" class:off-board={!board}>
+  <div class="brand">{publicProfile ? 'VGC Draft Planner' : 'ctcl@vgc:~/m-d$'}<span class="cursor" aria-hidden="true">_</span></div>
+  <div id="draftStatus" class="status-pill" class:live={statusLive}>{statusText}</div>
+  <div class="spacer"></div>
+  <button
+    class="btn small primary"
+    class:hidden={!isPreDraft}
+    id="startLive"
+    type="button"
+    onclick={() => {
+      store.dialogs.setup = true;
+    }}
+  >
+    Start live draft
+  </button>
+  <button
+    class="btn small"
+    class:hidden={isPreDraft}
+    id="undoBtn"
+    type="button"
+    disabled={!picks.length || store.draftState.transactions.length > 0}
+    onclick={() => store.undoPick()}
+  >
+    {picks.length ? 'Undo pick: ' + (store.dataById.get(picks.at(-1)?.pokemonId ?? '')?.n ?? picks.at(-1)?.pokemonId ?? 'last pick') : 'Undo pick'}
+  </button>
+  <button
+    class="btn small"
+    id="viewModeBtn"
+    type="button"
+    title="Toggle table / card view"
+    onclick={toggleViewMode}
+  >
+    View: {store.uiPrefs.viewMode === 'cards' ? 'Cards' : 'Table'}
+  </button>
+  <button
+    class="btn small"
+    class:primary={store.uiPrefs.bigBoard}
+    id="bigBoardBtn"
+    type="button"
+    title="Toggle Big Board role tiers"
+    onclick={() => {
+      store.uiPrefs.bigBoard = !store.uiPrefs.bigBoard;
+    }}
+  >
+    Big Board
+  </button>
+  <label class="source-control" for="lensSelect">
+    <span>Data source</span>
+    <select
+      id="lensSelect"
+      class="btn small lens-select"
+      aria-label="Data source"
+      title="Switch competitive data source"
+      value={store.draftState.lens || 'combined'}
+      onchange={(e) => store.setLens(e.currentTarget.value as DraftLens)}
+    >
+      <option value="combined">Both</option>
+      <option value="tournament">Tournament only</option>
+      <option value="smogon">Ranked only</option>
+    </select>
+  </label>
+  <button
+    class="btn small"
+    id="settingsBtn"
+    type="button"
+    onclick={() => {
+      store.dialogs.settings = true;
+    }}
+  >
+    Settings
+  </button>
+</header>
+{@render tabs()}
+
+<div class="board-header" hidden={!board}>
+<section class="draft-header">
+  <div class="metric">
+    <div class="label">On the clock</div>
+    <div id="currentCoach" class="value">{currentCoachText}</div>
+    <div id="currentPick" class="sub">{currentPickText}</div>
+  </div>
+  <div class="metric">
+    <div class="label">Your budget</div>
+    <div id="userBudget" class="value">{budgetStatus === 'unknown' ? 'Unknown' : (budgetStatus === 'estimated' ? '≈' : '') + budget}</div>
+    <div id="userBudgetSub" class="sub">
+      {rosterCount} / {store.pickCount} {isPreDraft ? 'planned' : 'picks'}
+    </div>
+    <div class="budget-track">
+      <div id="budgetFill" class="budget-fill" style:width="{budgetStatus === 'unknown' ? 0 : budgetPct}%"></div>
+    </div>
+  </div>
+  <div class="metric">
+    <div class="label">Draft progress</div>
+    <div id="draftProgress" class="value">
+      {isPreDraft ? 'PRE' : `${picks.length} / ${coaches.length * store.pickCount}`}
+    </div>
+    <div id="draftProgressSub" class="sub">
+      {isPreDraft
+        ? 'No draft order set'
+        : `${coaches.length} coaches · snake order`}
+    </div>
+  </div>
+  <div id="graceMetric" class="metric" class:hidden={!store.draftState.completedAt}>
+    <div class="label">Grace period</div>
+    <div id="graceClock" class="value">{graceClockText}</div>
+    <div id="graceSub" class="sub">{graceSubText}</div>
+  </div>
+</section>
+
+<section id="scoutingSection" class="scouting" class:hidden={isPreDraft}>
+  <div class="scouting-head">
+    <div>
+      <strong>Coach scouting</strong>
+      <div class="muted">Budgets, rosters, needs, and turns.</div>
+    </div>
+    <span id="scoutingCount" class="muted">{isPreDraft ? '' : `${coaches.length} coaches`}</span>
+  </div>
+  <div id="scoutingGrid" class="scouting-grid">
+    {#each scoutingCards as card (card.coach.id)}
+      <article
+        class="scout-card"
+        class:you={card.isYou}
+        class:on-clock={card.onClock}
+        data-coach={card.coach.id}
+      >
+        <div class="scout-head">
+          <strong>{card.coach.name}</strong>
+          <span>#{card.index + 1}</span>
+        </div>
+        <div class="scout-budget">
+          {#if card.budgetStatus === 'unknown'}Budget unavailable{:else}<span>{card.budgetStatus === 'estimated' ? '≈' : ''}{card.left}</span> pts left{/if} <em>{card.ids.length}/{store.pickCount} picks</em>
+        </div>
+        <div class="scout-roster">
+          {#if card.ids.length}
+            {#each card.ids as id (id)}
+              <span class="tag">{store.dataById.get(id)?.n || id}</span>
+            {/each}
+          {:else}
+            <span class="muted">No picks yet</span>
+          {/if}
+        </div>
+        <div class="scout-foot">
+          {card.last ? `Last: ${card.last.n}` : 'Waiting for first pick'}{card.next
+            ? ` · next R${card.next.round}`
+            : ''}
+        </div>
+        <div class="scout-roles">
+          {#if card.roles.length}
+            {#each card.roles.slice(0, 5) as role (role)}
+              <span class="tag">{roleLabel(role)}</span>
+            {/each}
+          {:else}
+            <span class="muted">Roles unknown</span>
+          {/if}
+        </div>
+      </article>
+    {/each}
+  </div>
+</section>
+</div>
+
+<style>
+  .off-board :is(#startLive,#undoBtn,#viewModeBtn,#bigBoardBtn,.source-control) { display: none; }
+  .source-control { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+  .lens-select {
+    width: auto;
+  }
+</style>
