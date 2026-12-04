@@ -557,6 +557,7 @@
             </ul>
             <details class="evidence-sources ui-note">
               <summary>Sources &amp; scope</summary>
+              <p>Dates and regulations may differ. Tournament sets and ranked battles stay separate.</p>
               <ul>
                 {#each evidenceSources as source (source.source)}
                   {#if source.evidenceStatus}
@@ -843,7 +844,7 @@
           Battle data provided by
           <a href="https://championsbattledata.com/" target="_blank" rel="noopener noreferrer">
             Pokémon Champions Battle Data
-          </a>. One Pokémon per lookup. Check the season for M-D evidence.
+          </a>. One Pokémon per lookup; no bulk mirroring. Check the season for M-D evidence.
         </p>
       </details>
       {/if}
