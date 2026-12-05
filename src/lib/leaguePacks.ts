@@ -51,13 +51,18 @@ export function validateLeaguePack(value: unknown): LeaguePack {
     tradeLimitPerPartner: tradeLimitPerPartner as number, entries: clean };
 }
 
+export function fallbackCoachCount(regulation = 'M-D'): number {
+  if (regulation === 'M-D' || !regulation) return 16;
+  return regulation === 'Practice' ? 2 : 8;
+}
+
 export function leagueFromCatalog(rows: readonly CatalogForm[], cfg: RuntimeConfig | null): LeaguePack {
   const rules = cfg?.leagueRules;
   const regulation = rules?.regulation || 'M-D';
   return validateLeaguePack({
     schemaVersion: 1,
     name: regulation === 'M-D' ? 'CTCL Regulation M-D' : regulation + ' League',
-    regulation, coachCount: rules?.coachCount ?? (regulation === 'Practice' ? 2 : 8),
+    regulation, coachCount: rules?.coachCount ?? fallbackCoachCount(regulation),
     pointCap: rules?.pointCap ?? 115, pickCount: rules?.pickCount ?? 10,
     freeAgentLimit: rules?.freeAgentLimit ?? 5, tradeLimitPerPartner: rules?.tradeLimitPerPartner ?? 2,
     entries: rows.map(({ id, l, md, c }) => l === 1 && integer(c, 1, 100000) ?

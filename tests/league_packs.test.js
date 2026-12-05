@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const { leagueFromCatalog, leagueFromCsv, validateLeaguePack, reviewLeague, applyLeagueRows } =
   require('../src/lib/leaguePacks.ts');
 
+const { setupCount } = require('../src/lib/draftRecovery.ts');
+
 const base = [
   { id: 'Garchomp', n: 'Garchomp', sd: 'garchomp', s: 'Garchomp', l: 1, c: 18 },
   { id: 'Raichu', n: 'Raichu', sd: 'raichu', s: 'Raichu', l: 1, c: 9 },
@@ -40,6 +42,21 @@ test('sharing allowlists rules only and works for the CTCL default', () => {
   const roundtrip = validateLeaguePack(JSON.parse(JSON.stringify({ ...defaultPack, notes:'private', entries: defaultPack.entries.map((row) => ({ ...row, note:'private' })) })));
   assert.equal(defaultPack.pointCap, 115);
   assert.equal(defaultPack.pickCount, 10);
-  assert.equal(defaultPack.coachCount, 8);
+  assert.equal(defaultPack.coachCount, 16);
   assert.deepEqual(roundtrip, defaultPack);
+});
+
+test('CTCL defaults to 16 and saved drafts and custom leagues keep their coach counts', () => {
+  const snapshot = require('../release/planner-snapshot.json');
+  const builtIn = { leagueRules: snapshot.config.leagueRules };
+  const custom = { leagueRules: { regulation: 'M-D', coachCount: 6 } };
+  const practice = { leagueRules: { regulation: 'Practice' } };
+  assert.equal(snapshot.config.leagueRules.coachCount, 16);
+  assert.equal(setupCount(0), 16);
+  assert.equal(setupCount(0, builtIn), 16);
+  assert.equal(setupCount(8, builtIn), 8);
+  assert.equal(setupCount(0, custom), 6);
+  assert.equal(leagueFromCatalog(base, custom).coachCount, 6);
+  assert.equal(setupCount(0, practice), 2);
+  assert.equal(leagueFromCatalog(base, practice).coachCount, 2);
 });

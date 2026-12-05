@@ -1,6 +1,6 @@
 # VGC Draft Planner
 
-A browser-based draft board with roster planning, watchlists, coach setup, draft history and a draft-flow editor. The built-in CTCL Regulation M-D league has 8 coaches, a 115-point budget and 10 picks per coach. Create or import another league in Settings → Leagues. Every league gets a separate browser save. Import and export use the same league JSON with all per-form prices, but no picks or notes. Browser saves are scoped to the site path and this edition. Earlier practice-edition saves are left untouched and are not loaded as CTCL drafts. Use Settings to export a backup before changing browser, origin or project path.
+A browser-based draft board with roster planning, watchlists, coach setup, draft history and a draft-flow editor. The built-in CTCL Regulation M-D league has 16 coaches, a 115-point budget and 10 picks per coach. Create or import another league in Settings → Leagues. Every league gets a separate browser save. Import and export use the same league JSON with all per-form prices, but no picks or notes. Browser saves are scoped to the site path and this edition. Earlier practice-edition saves are left untouched and are not loaded as CTCL drafts. Use Settings to export a backup before changing browser, origin or project path.
 
 ## Run locally
 

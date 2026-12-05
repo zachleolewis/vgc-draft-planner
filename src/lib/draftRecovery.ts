@@ -1,4 +1,5 @@
 import { leagueScopedKey } from './leagueStorage.ts';
+import { fallbackCoachCount } from './leaguePacks.ts';
 import { storageKey } from './profile.ts';
 import type { BackupPayload, DraftState, RuntimeConfig } from '../../shared/types.ts';
 import { CURRENT_STATE_VERSION, importFullBackup } from './migrate.ts';
@@ -67,5 +68,5 @@ export function setupCount(coaches: number, config?: RuntimeConfig | null): numb
     ? coaches
     : Number.isInteger(configured) && configured >= 2 && configured <= 999
       ? configured
-      : 8;
+      : fallbackCoachCount(config?.leagueRules?.regulation);
 }

@@ -7,7 +7,7 @@
   import { store } from '../lib/state.svelte.ts';
 
   let dialogEl: HTMLDialogElement | undefined = $state();
-  let coachCount = $state(8);
+  let coachCount = $state(0);
   let userPosition = $state(1);
   let coachNames = $state<string[]>([]);
   let setupError = $state('');

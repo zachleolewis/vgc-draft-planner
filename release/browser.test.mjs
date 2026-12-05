@@ -86,6 +86,13 @@ try {
     const boardRow = page.locator('#board [data-select="Garchomp"]').first();
     await boardRow.waitFor();
     assert.equal(await boardRow.locator('.national-dex').innerText(), '#445');
+    await page.getByRole('button', { name: 'Start live draft' }).click();
+    const setup = page.getByRole('dialog', { name: 'Set up snake draft' });
+    assert.equal(await setup.locator('#coachCount').inputValue(), '16');
+    assert.equal(await setup.locator('#coachInputs input').count(), 16);
+    assert.match(await setup.getByRole('region', { name: 'Snake order preview' }).innerText(), /first two picks: 1 and 32/);
+    assert.ok(await setup.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Setup fits its dialog');
+    await setup.getByRole('button', { name: 'Close', exact: true }).click();
     const search = page.locator('#search');
     await search.fill('Raichu');
     for (const id of ['Raichu','Raichu-Mega-X','Raichu-Mega-Y']) {
@@ -169,11 +176,12 @@ try {
       }
       await page.getByRole('tab', { name: 'Leagues' }).click();
       const panel = page.getByRole('tabpanel', { name: 'Leagues' });
-      assert.match(await panel.innerText(), /8 coaches.*115 points.*10 picks/);
+      assert.match(await panel.innerText(), /16 coaches.*115 points.*10 picks/);
       const downloading = page.waitForEvent('download');
       await panel.getByRole('button', { name: 'Export league JSON' }).click();
       const exported = JSON.parse(await fs.readFile(await (await downloading).path(), 'utf8'));
       assert.equal(exported.name, 'CTCL Regulation M-D');
+      assert.equal(exported.coachCount, 16);
       assert.equal(exported.entries.length, 374);
       assert.equal(exported.entries.filter(({ points }) => typeof points === 'number').length, 365);
       const prices = await page.evaluate(() => Object.fromEntries(window.offlineBundle.data.map(({ id, c }) => [id, c])));
@@ -192,6 +200,9 @@ try {
       await panel.getByRole('button', { name: 'Save and switch' }).click();
       await page.getByRole('button', { name: 'Done', exact: true }).click();
       assert.equal(await page.evaluate(() => window.POINT_CAP), 90);
+      await page.getByRole('button', { name: 'Start live draft' }).click();
+      assert.equal(await setup.locator('#coachCount').inputValue(), '6');
+      await setup.getByRole('button', { name: 'Close', exact: true }).click();
       assert.equal(await page.evaluate(() => window.DATA_BY_ID.get('Garchomp').c), 7);
       assert.equal(await page.evaluate(() => window.DATA_BY_ID.get('Gengar').l), 0);
       assert.deepEqual(await page.evaluate(() => window.state.planRoster), []);
