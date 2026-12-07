@@ -879,7 +879,7 @@
     .wiki-refine label { flex: 1 1 100px; }
     .wiki-refine select { width: 100%; }
     .wiki-match-btn { min-height: 54px; }
-    .wiki-entry-title { scroll-margin-top: calc(var(--planner-chrome) - var(--planner-top) + 10px); }
+    .wiki-entry-title { scroll-margin-top: calc(var(--planner-chrome) + 10px); }
   }
   :global(.wiki-stats) {
     display: grid;

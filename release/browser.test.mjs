@@ -59,6 +59,32 @@ try {
     browser = await chromium.launch({ channel: 'chrome' });
   }
   const origin = 'http://127.0.0.1:' + server.address().port;
+  for (const width of [1440, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    await page.goto(origin + base);
+    const bar = page.locator('header.topbar');
+    const navigation = bar.getByRole('navigation', { name: 'Navigation history' });
+    const tabs = bar.getByRole('tablist', { name: 'Workspaces' });
+    const settings = bar.getByRole('button', { name: 'Settings', exact: true });
+    await tabs.waitFor();
+    const [navBox, tabsBox, settingsBox] = await Promise.all(
+      [navigation, tabs, settings].map(control => control.boundingBox()),
+    );
+    assert.ok([navBox, tabsBox, settingsBox].every(box => box && box.x >= 0 && box.x + box.width <= width + 1),
+      'Global header controls fit the viewport');
+    assert.ok(navBox.x < tabsBox.x, 'History controls sit before the workspace tabs');
+    if (width === 1440) {
+      assert.ok([tabsBox, settingsBox].every(box =>
+        Math.abs(navBox.y + navBox.height / 2 - box.y - box.height / 2) <= 4),
+      'History, tabs and Settings share one desktop row');
+    } else {
+      await page.evaluate(() => window.scrollTo(0, 600));
+      await page.waitForFunction(() => window.scrollY >= 300);
+      const stickyTop = await navigation.boundingBox();
+      assert.ok(stickyTop && stickyTop.y >= 0 && stickyTop.y <= 12, 'History stays visible while scrolling on phones');
+    }
+    await page.close();
+  }
   for (const width of [1280, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     const failures = [];

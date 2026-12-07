@@ -129,77 +129,11 @@
 </script>
 
 <header class="topbar" class:off-board={!board}>
-  <div class="brand">ctcl@vgc:~/m-d$<span class="cursor" aria-hidden="true">_</span></div>
-  <div id="draftStatus" class="status-pill" class:live={statusLive}>{statusText}</div>
-  <div class="spacer"></div>
-  <button
-    class="btn small primary"
-    class:hidden={!isPreDraft}
-    id="startLive"
-    type="button"
-    onclick={() => {
-      store.dialogs.setup = true;
-    }}
-  >
-    Start live draft
-  </button>
-  <button
-    class="btn small"
-    class:hidden={isPreDraft}
-    id="undoBtn"
-    type="button"
-    disabled={!picks.length || store.draftState.transactions.length > 0}
-    onclick={() => store.undoPick()}
-  >
-    {picks.length ? 'Undo pick: ' + (store.dataById.get(picks.at(-1)?.pokemonId ?? '')?.n ?? picks.at(-1)?.pokemonId ?? 'last pick') : 'Undo pick'}
-  </button>
-  <button
-    class="btn small"
-    id="viewModeBtn"
-    type="button"
-    title="Toggle table / card view"
-    onclick={toggleViewMode}
-  >
-    View: {store.uiPrefs.viewMode === 'cards' ? 'Cards' : 'Table'}
-  </button>
-  <button
-    class="btn small"
-    class:primary={store.uiPrefs.bigBoard}
-    id="bigBoardBtn"
-    type="button"
-    title="Toggle Big Board role tiers"
-    onclick={() => {
-      store.uiPrefs.bigBoard = !store.uiPrefs.bigBoard;
-    }}
-  >
-    Big Board
-  </button>
-  <label class="source-control" for="lensSelect">
-    <span>Data source</span>
-    <select
-      id="lensSelect"
-      class="btn small lens-select"
-      aria-label="Data source"
-      title="Switch competitive data source"
-      value={store.draftState.lens || 'combined'}
-      onchange={(e) => store.setLens(e.currentTarget.value as DraftLens)}
-    >
-      <option value="combined">Both</option>
-      <option value="tournament">Tournament only</option>
-      <option value="smogon">Ranked only</option>
-    </select>
-  </label>
-  <div class="settings-and-history">
-    <button
-      class="btn small"
-      id="settingsBtn"
-      type="button"
-      onclick={() => {
-        store.dialogs.settings = true;
-      }}
-    >
-      Settings
-    </button>
+  <div class="header-identity">
+    <div class="brand">ctcl@vgc:~/m-d$<span class="cursor" aria-hidden="true">_</span></div>
+    <div id="draftStatus" class="status-pill" class:live={statusLive}>{statusText}</div>
+  </div>
+  <div class="planner-navigation">
     <nav class="navigation-history" aria-label="Navigation history">
       <button type="button" class="btn small" aria-label="Go back" title="Go back"
         aria-disabled={!canGoBack} onclick={() => { if (canGoBack) onBack(); }}>
@@ -210,9 +144,78 @@
         <span aria-hidden="true">&rarr;</span>
       </button>
     </nav>
+    {@render tabs()}
+  </div>
+  <div class="header-actions">
+    <button
+      class="btn small primary"
+      class:hidden={!isPreDraft}
+      id="startLive"
+      type="button"
+      onclick={() => {
+        store.dialogs.setup = true;
+      }}
+    >
+      Start live draft
+    </button>
+    <button
+      class="btn small"
+      class:hidden={isPreDraft}
+      id="undoBtn"
+      type="button"
+      disabled={!picks.length || store.draftState.transactions.length > 0}
+      onclick={() => store.undoPick()}
+    >
+      {picks.length ? 'Undo pick: ' + (store.dataById.get(picks.at(-1)?.pokemonId ?? '')?.n ?? picks.at(-1)?.pokemonId ?? 'last pick') : 'Undo pick'}
+    </button>
+    <button
+      class="btn small"
+      id="viewModeBtn"
+      type="button"
+      title="Toggle table / card view"
+      onclick={toggleViewMode}
+    >
+      View: {store.uiPrefs.viewMode === 'cards' ? 'Cards' : 'Table'}
+    </button>
+    <button
+      class="btn small"
+      class:primary={store.uiPrefs.bigBoard}
+      id="bigBoardBtn"
+      type="button"
+      title="Toggle Big Board role tiers"
+      onclick={() => {
+        store.uiPrefs.bigBoard = !store.uiPrefs.bigBoard;
+      }}
+    >
+      Big Board
+    </button>
+    <label class="source-control" for="lensSelect">
+      <span>Data source</span>
+      <select
+        id="lensSelect"
+        class="btn small lens-select"
+        aria-label="Data source"
+        title="Switch competitive data source"
+        value={store.draftState.lens || 'combined'}
+        onchange={(e) => store.setLens(e.currentTarget.value as DraftLens)}
+      >
+        <option value="combined">Both</option>
+        <option value="tournament">Tournament only</option>
+        <option value="smogon">Ranked only</option>
+      </select>
+    </label>
+    <button
+      class="btn small"
+      id="settingsBtn"
+      type="button"
+      onclick={() => {
+        store.dialogs.settings = true;
+      }}
+    >
+      Settings
+    </button>
   </div>
 </header>
-{@render tabs()}
 
 <div class="board-header" hidden={!board}>
 <section class="draft-header" class:in-draft={!isPreDraft}>
@@ -320,23 +323,53 @@
 </div>
 
 <style>
-  .off-board :is(#startLive,#undoBtn,#viewModeBtn,#bigBoardBtn,.source-control) { display: none; }
-  .source-control { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
-  .lens-select {
-    width: auto;
+  .topbar {
+    --header-control-height: 36px;
+    position: sticky;
+    top: 0;
+    z-index: 21;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    padding: 6px var(--sp-3);
+    background: var(--chrome-bg);
+    border-bottom: 1px solid var(--line2);
   }
-  .settings-and-history {
-    display: grid;
-    gap: 4px;
+  .header-identity, .planner-navigation, .header-actions {
+    display: flex;
+    align-items: center;
+    min-inline-size: 0;
+  }
+  .header-identity { flex-wrap: wrap; gap: 6px; }
+  .planner-navigation { gap: 8px; }
+  .header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
     margin-inline-start: auto;
   }
+  .header-actions .btn {
+    min-block-size: var(--header-control-height);
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+  .off-board :is(#startLive,#undoBtn,#viewModeBtn,#bigBoardBtn,.source-control) { display: none; }
+  .source-control {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    max-inline-size: 100%;
+  }
+  .lens-select { width: auto; min-inline-size: 0; }
   .navigation-history {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(30px, 1fr));
+    display: flex;
+    flex: none;
     gap: 4px;
   }
   .navigation-history .btn {
-    min-block-size: 28px;
+    min-block-size: var(--header-control-height);
+    min-inline-size: var(--header-control-height);
     font-size: var(--fs-md);
     line-height: 1;
   }
@@ -347,7 +380,30 @@
     cursor: default;
     opacity: .65;
   }
-  @media (pointer: coarse) {
-    .navigation-history .btn { min-block-size: 36px; }
+  @media (min-width: 1280px) and (max-width: 1600px) {
+    .topbar {
+      --header-tab-padding: .55rem;
+      column-gap: 12px;
+      font-size: .875rem;
+    }
+    .header-identity .status-pill, .header-actions .btn { font-size: inherit; }
+  }
+  @media (max-width: 760px) {
+    .topbar { display: contents; }
+    .header-identity, .planner-navigation, .header-actions {
+      padding: 6px var(--sp-3);
+      background: var(--chrome-bg);
+    }
+    .planner-navigation, .header-actions { border-bottom: 1px solid var(--line2); }
+    .planner-navigation {
+      position: sticky;
+      top: 0;
+      z-index: 21;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    .header-actions { justify-content: flex-start; margin-inline-start: 0; }
+    .header-actions :is(button, select) { scroll-margin-block-start: calc(var(--planner-chrome) + 4px); }
+    #settingsBtn { margin-inline-start: auto; }
   }
 </style>

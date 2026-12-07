@@ -60,8 +60,10 @@
       if (rect.left < left) region.scrollLeft += rect.left - left;
       else if (rect.right > right) region.scrollLeft += rect.right - right;
 
-      const chrome = document.getElementById('workspace-navigation')?.getBoundingClientRect();
-      const top = Math.max(0, chrome?.bottom ?? 0) + gap;
+      const navigation = document.getElementById('workspace-navigation');
+      const header = navigation?.closest('.topbar')?.getBoundingClientRect();
+      const band = navigation?.closest('.planner-navigation')?.getBoundingClientRect();
+      const top = Math.max(0, header?.bottom ?? 0, band?.bottom ?? 0) + gap;
       const bottom = document.documentElement.clientHeight - gap;
       if (rect.top < top) window.scrollBy({ top: rect.top - top, behavior: 'instant' });
       else if (rect.bottom > bottom) window.scrollBy({ top: rect.bottom - bottom, behavior: 'instant' });

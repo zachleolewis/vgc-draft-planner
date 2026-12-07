@@ -38,8 +38,7 @@
   let workspaceId = $state<WorkspaceId>('board');
   let seen = $state<WorkspaceId[]>(['board']);
   let chrome: HTMLDivElement;
-  let chromeHeight = $state(88);
-  let topHeight = $state(42);
+  let chromeHeight = $state(49);
   const scrolls: Partial<Record<WorkspaceId, number>> = {};
   let scoutRole = $state('');
   let compareView = $state<CompareView>('stats');
@@ -213,12 +212,10 @@
   }
 
   const stackedBoard = () => matchMedia('(max-width: 760px)').matches;
-  const stickyInset = () => stackedBoard() ? chromeHeight - topHeight : chromeHeight;
+  const stickyChrome = () => chrome.querySelector(stackedBoard() ? '.planner-navigation' : '.topbar');
 
-  function reveal(element: HTMLElement, chromeInset = 0) {
-    const inset = () => chromeInset
-      ? Math.max(chromeInset, (document.getElementById('workspace-navigation')?.getBoundingClientRect().bottom ?? 0) + 4)
-      : 0;
+  function reveal(element: HTMLElement) {
+    const inset = () => Math.max(chromeHeight, stickyChrome()?.getBoundingClientRect().bottom ?? 0) + 4;
     const rect = element.getBoundingClientRect();
     if (rect.top < inset() || rect.top + Math.min(32, rect.height) > window.innerHeight) {
       element.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
@@ -235,7 +232,7 @@
     }
     if (focus?.isConnected && !focus.closest('[hidden]')) {
       focus.focus({ preventScroll: true });
-      reveal(focus, stickyInset());
+      reveal(focus);
     } else document.getElementById('workspace-tab-' + origin.location.workspace)?.focus({ preventScroll: true });
   }
 
@@ -255,7 +252,7 @@
       inspector.focus({ preventScroll: true });
       if (stackedBoard()) {
         const top = inspector.getBoundingClientRect().top + window.scrollY;
-        window.scrollTo({ top: top - stickyInset() - 8, behavior: 'instant' });
+        window.scrollTo({ top: top - chromeHeight - 8, behavior: 'instant' });
         return;
       }
       // At intermediate widths the inspector sits near the document top but is not sticky.
@@ -264,7 +261,7 @@
       const top = inspector.getBoundingClientRect().top;
       if (css.position !== 'sticky' && top + window.scrollY < window.innerHeight * .6 && top < chromeHeight) {
         window.scrollTo({ top: 0, behavior: 'instant' });
-      } else reveal(inspector, stickyInset());
+      } else reveal(inspector);
     });
   }
 
@@ -338,8 +335,7 @@
     } catch { /* Widths default if storage is unavailable. */ }
     function measure() {
       viewport = window.innerWidth;
-      topHeight = Math.ceil(chrome.querySelector('.topbar')?.getBoundingClientRect().height ?? 0);
-      chromeHeight = topHeight + Math.ceil(chrome.querySelector('.workspaces')?.getBoundingClientRect().height ?? 0);
+      chromeHeight = Math.ceil(stickyChrome()?.getBoundingClientRect().height ?? 0);
       if (!workspace.clientWidth) return;
       const css = getComputedStyle(workspace);
       span = workspace.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
@@ -348,9 +344,9 @@
     measure();
     observer.observe(workspace);
     const topbar = chrome.querySelector('.topbar');
-    const tabbar = chrome.querySelector('.workspaces');
+    const navigation = chrome.querySelector('.planner-navigation');
     if (topbar) observer.observe(topbar);
-    if (tabbar) observer.observe(tabbar);
+    if (navigation) observer.observe(navigation);
     return () => { unsubscribe(); observer.disconnect(); };
   });
   let lastMode: 'pre-draft' | 'live' = 'pre-draft';
@@ -439,7 +435,7 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="planner-app" style:--planner-chrome={chromeHeight+'px'} style:--planner-top={topHeight+'px'}>
+<div class="planner-app" style:--planner-chrome={chromeHeight+'px'}>
 <div class="planner-chrome" bind:this={chrome}>
   <Header board={workspaceId==='board'} canGoBack={back.length > 0} canGoForward={forward.length > 0}
     onBack={() => navigateHistory('back')} onForward={() => navigateHistory('forward')}>
@@ -601,8 +597,6 @@
   .roster-heading { color: var(--accent); margin: .2rem 0 .55rem; }
   .board-tools { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
   .planner-chrome { display: contents; }
-  .planner-chrome :global(.topbar) { z-index: 21; }
-  .planner-chrome :global(.workspaces) { position: sticky; top: var(--planner-top, 42px); z-index: 20; }
   .planner-app {
     min-inline-size: 0;
     --workspace-gutter: clamp(var(--sp-2), 1.15vw, var(--sp-4));
@@ -621,7 +615,6 @@
     .tool-panel.reference-content:not([hidden]) { height: calc(100dvh - var(--planner-chrome)); }
   }
   @media (max-width: 760px) {
-    .planner-chrome :global(.workspaces) { top: 0; }
     .flow-content, .shortlist-content, .compare-content { padding-block: var(--sp-2); }
   }
 
@@ -650,6 +643,5 @@
     }
     .workspace-board > .panel-head .board-tools { min-width: 0; }
     .workspace-inspector { grid-row: 2; }
-    #workspace-pick-inspector { scroll-margin-top: calc(var(--planner-chrome) - var(--planner-top) + .4rem); }
   }
 </style>

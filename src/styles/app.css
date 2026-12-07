@@ -80,18 +80,6 @@ textarea:focus-visible,
   outline-offset: 2px;
 }
 
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px var(--sp-3);
-  background: var(--chrome-bg);
-  border-bottom: 1px solid var(--line2);
-  flex-wrap: wrap;
-}
 .brand {
   font-weight: 400;
   letter-spacing: 0;
@@ -114,9 +102,6 @@ textarea:focus-visible,
   100% {
     opacity: 0;
   }
-}
-.topbar .spacer {
-  flex: 1;
 }
 .muted {
   color: var(--muted);
@@ -1559,14 +1544,6 @@ dialog::backdrop {
   body {
     --base-size: 16px;
     overflow-x: hidden;
-  }
-  .topbar {
-    position: static;
-    padding: 8px 12px;
-    max-width: 100%;
-  }
-  .topbar .brand {
-    width: 100%;
   }
   .draft-header {
     padding: 8px 12px;

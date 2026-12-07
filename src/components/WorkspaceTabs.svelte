@@ -48,25 +48,15 @@
 </nav>
 
 <style>
-  .workspaces {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: 0 .55rem;
-    padding: .3rem var(--sp-3) 0;
-    background: var(--chrome-bg);
-    border-bottom: 1px solid var(--line2);
-    min-width: 0;
-  }
+  .workspaces { min-width: 0; }
   .workspace-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; }
   .worktab {
     font: inherit;
     font-weight: 700;
-    min-height: 36px;
+    min-height: var(--header-control-height, 36px);
     max-width: 100%;
-    padding: .28rem .75rem;
+    padding: .28rem var(--header-tab-padding, .75rem);
     border: 1px solid var(--line2);
-    border-bottom: 0;
     color: var(--text);
     background: var(--surface-inset);
     cursor: pointer;
@@ -87,8 +77,10 @@
     font-size: .84em;
   }
   .workspaces :is(button):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  @media (max-width: 620px) {
-    .workspaces { gap: .18rem .3rem; padding-inline: var(--sp-2); }
-    .worktab { padding-inline: .45rem; min-height: 36px; }
+  @media (max-width: 760px) {
+    .worktab { padding-inline: .45rem; }
+  }
+  @media (max-width: 360px) {
+    .worktab { padding-inline: .34rem; font-size: .875rem; }
   }
 </style>
