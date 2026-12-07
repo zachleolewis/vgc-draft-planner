@@ -16,8 +16,8 @@
   import TypeChip from './TypeChip.svelte';
   import RoleCandidateActions from './RoleCandidateActions.svelte';
 
-  interface Props { wide?: boolean; queue?: string; onInspect?: (id: string) => void; }
-  let { wide = false, queue = $bindable(''), onInspect }: Props = $props();
+  interface Props { wide?: boolean; queue?: string; onInspect?: (id: string) => void; onNavigate?: () => void; }
+  let { wide = false, queue = $bindable(''), onInspect, onNavigate }: Props = $props();
   let show = $state('all');
   let notice = $state('');
   let filter = $state<HTMLSelectElement>();
@@ -130,7 +130,12 @@
   {#if saved.length}
     <div class="controls">
       <label>Role list
-        <select aria-label="Shortlist" bind:this={filter} bind:value={queue}>
+        <select aria-label="Shortlist" bind:this={filter} value={queue} onchange={event => {
+          const next = event.currentTarget.value;
+          if (next === queue) return;
+          onNavigate?.();
+          queue = next;
+        }}>
           <option value="">All saved candidates</option>
           {#each groups as group (group.key)}<option value={group.key}>{group.title} ({group.ids.length})</option>{/each}
         </select>

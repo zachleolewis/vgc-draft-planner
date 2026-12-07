@@ -682,8 +682,18 @@ export async function ensurePokemonDetail(id: string): Promise<CompactRow | null
   return promise;
 }
 
+let inspectorSelectionListeners: (() => void)[] = [];
+
+export function onInspectorSelect(listener: () => void): () => void {
+  inspectorSelectionListeners = [...inspectorSelectionListeners, listener];
+  return () => { inspectorSelectionListeners = inspectorSelectionListeners.filter(callback => callback !== listener); };
+}
+
 /** Select a Pokémon in the inspector and trigger lazy evidence fetch if needed. */
-export async function selectMon(id: string | null): Promise<CompactRow | null> {
+export async function selectMon(id: string | null, { recordNavigation = true } = {}): Promise<CompactRow | null> {
+  if (recordNavigation && id && id !== draftState.selectedId) {
+    for (const listener of inspectorSelectionListeners) listener();
+  }
   draftState.selectedId = id;
   persistState();
   if (!id) return null;
@@ -1475,6 +1485,7 @@ export const store = {
   fetchFeedFromUrl,
   ensurePokemonDetail,
   selectMon,
+  onInspectorSelect,
   scoreFor,
   spentFor,
   requiredItemFor,

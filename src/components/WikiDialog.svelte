@@ -1,5 +1,16 @@
+<script module lang="ts">
+  type Category = WikiKind | 'pokemon';
+  type WikiLocation = { category: Category; query: string; id: string | null; type: string; filter: string; exact: boolean; learnsetOpen: boolean; returnMove?: string };
+  export type WikiNavigationLocation = {
+    article: WikiLocation;
+    history: WikiLocation[];
+    indexScroll: number;
+    detailScroll: number;
+  };
+</script>
+
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { tick } from 'svelte';
   import { MOVE_CATEGORY_GLYPHS, legal, typesOf } from '../../shared/scoring.ts';
   import { championsMdWikiAbilities, championsMdWikiDex, championsMdWikiMoves } from '../lib/championsMdWiki.ts';
   import { wikiMatchesType, wikiPoolLinks } from '../lib/wikiBrowse.ts';
@@ -18,18 +29,13 @@
     baseStatColor, pokemonBaseStats, STAT_LABELS, wikiCandidates, wikiSearchSuggestions, type WikiKind, type WikiSuggestion,
   } from '../lib/wiki.ts';
 
-  let { onInspect }: { onInspect: (id: string) => void } = $props();
+  let { onInspect, onNavigate }: {
+    onInspect: (id: string) => void;
+    onNavigate: (origin?: WikiNavigationLocation) => void;
+  } = $props();
   let detailPane: HTMLElement | undefined = $state();
   let indexPane: HTMLElement | undefined = $state();
   let searchInput: HTMLInputElement | undefined = $state();
-
-  $effect(() => {
-    const request = store.wikiRequest;
-    if (request) untrack(() => {
-      if (request.key) openEntry(request.kind, request.key);
-      else void tick().then(() => searchInput?.focus({ preventScroll: true }));
-    });
-  });
 
   async function retryWiki(event: MouseEvent) {
     if (store.wikiLoading) return;
@@ -44,13 +50,12 @@
     }
   }
 
-  type Category = WikiKind | 'pokemon';
   const categories: { id: Category; name: string }[] = [
     { id: 'pokemon', name: 'Pokémon' }, { id: 'move', name: 'Moves' },
     { id: 'ability', name: 'Abilities' }, { id: 'item', name: 'Items' },
   ];
-  type WikiLocation = { category: Category; query: string; id: string | null; type: string; filter: string; exact: boolean; learnsetOpen: boolean; returnMove?: string };
-  let history = $state<WikiLocation[]>([]);
+  let history = $state.raw<WikiLocation[]>([]);
+  let articleRevision = 0;
   let pokemonMode = $state(false);
   let exactLink = $state(false);
   let learnsetOpen = $state(false);
@@ -64,7 +69,7 @@
   const wikiDex = $derived(championsMdWikiDex(store.wikiDex));
   let typeaheadOpen = $state(false);
   let activeSuggestion = $state(-1);
-  let searchOrigin: WikiLocation | undefined;
+  let searchOrigin: WikiNavigationLocation | undefined;
   const resultKinds: Record<Category, string> = { pokemon: 'Pokémon', move: 'Move', ability: 'Ability', item: 'Item' };
   const suggestions = $derived(typeaheadOpen ? wikiSearchSuggestions(wikiDex, store.data, query) : []);
   const showSuggestions = $derived(typeaheadOpen && Boolean(query.trim()));
@@ -153,6 +158,7 @@
   }
 
   function rewindPanes() {
+    articleRevision++;
     indexPane?.scrollTo(0, 0);
     detailPane?.scrollTo(0, 0);
   }
@@ -172,6 +178,41 @@
     return { category, query, id: entry?.id ?? null, type: browseType, filter: browseFilter, exact: exactLink, learnsetOpen, returnMove };
   }
 
+  export function getNavigationLocation(): WikiNavigationLocation {
+    return { article: currentLocation(), history, indexScroll: indexPane?.scrollTop ?? 0,
+      detailScroll: detailPane?.scrollTop ?? 0 };
+  }
+
+  function applyLocation(location: WikiLocation) {
+    setCategory(location.category);
+    setSearch(location.query, location.exact);
+    browseType = location.type;
+    browseFilter = location.filter;
+    selectedId = location.id;
+    learnsetOpen = location.learnsetOpen;
+  }
+
+  export async function restoreNavigationLocation(location: WikiNavigationLocation) {
+    applyLocation(location.article);
+    history = location.history;
+    const revision = articleRevision;
+    await tick();
+    if (revision !== articleRevision || detailPane?.closest('[hidden]')) return;
+    indexPane?.scrollTo(0, location.indexScroll);
+    detailPane?.scrollTo(0, location.detailScroll);
+  }
+
+  export function openReference(kind: WikiKind, key: string, recordNavigation: boolean) {
+    if (key) openEntry(kind, key, undefined, recordNavigation);
+    else searchInput?.focus({ preventScroll: true });
+  }
+
+  function browseCategory(next: Category) {
+    if (next === category) return;
+    onNavigate();
+    setCategory(next);
+  }
+
   function closeTypeahead() {
     typeaheadOpen = false;
     activeSuggestion = -1;
@@ -179,16 +220,23 @@
   }
 
   function onSearchInput(value: string) {
-    searchOrigin ??= currentLocation();
+    searchOrigin ??= getNavigationLocation();
     setSearch(value);
     activeSuggestion = -1;
     typeaheadOpen = Boolean(value.trim());
   }
 
   function openSuggestion(result: WikiSuggestion) {
-    const origin = searchOrigin ?? currentLocation();
+    const origin = searchOrigin ?? getNavigationLocation();
     closeTypeahead();
-    history = [...history.slice(-19), origin];
+    if (origin.article.category === result.kind && origin.article.query === result.name
+        && origin.article.id === result.id && origin.article.exact && !origin.article.type && !origin.article.filter) {
+      applyLocation(origin.article);
+      void revealArticle(true, false);
+      return;
+    }
+    onNavigate(origin);
+    history = [...history.slice(-19), origin.article];
     if (result.kind !== category) setCategory(result.kind);
     resetFilters();
     setSearch(result.name, true);
@@ -220,12 +268,13 @@
     }
   }
 
-  function openEntry(next: Category, name: string, returnMove?: string) {
+  function openEntry(next: Category, name: string, returnMove?: string, recordNavigation = true) {
     closeTypeahead();
     if (next === category && query === name && entry?.name === name && !filtersActive) {
       void revealArticle(true, false);
       return;
     }
+    if (recordNavigation) onNavigate();
     history = [...history.slice(-19), currentLocation(returnMove)];
     if (next !== category) setCategory(next);
     resetFilters();
@@ -236,19 +285,17 @@
   function goBack() {
     const previous = history.at(-1);
     if (!previous) return;
+    onNavigate();
     history = history.slice(0, -1);
-    setCategory(previous.category);
-    setSearch(previous.query, previous.exact);
-    browseType = previous.type;
-    browseFilter = previous.filter;
-    selectedId = previous.id;
-    learnsetOpen = previous.learnsetOpen;
+    applyLocation(previous);
     if (previous.returnMove) void restoreMoveFocus(previous.returnMove);
     else void revealArticle(true);
   }
 
   async function restoreMoveFocus(id: string) {
+    const revision = ++articleRevision;
     await tick();
+    if (revision !== articleRevision || detailPane?.closest('[hidden]')) return;
     const target = detailPane?.querySelector<HTMLButtonElement>("[data-wiki-move=" + CSS.escape(id) + "]");
     if (!target) { void revealArticle(true); return; }
     target.focus({ preventScroll: true });
@@ -262,14 +309,23 @@
     event.preventDefault();
     if (next === index || !candidates[next]) return;
     const buttons = indexPane?.querySelectorAll<HTMLButtonElement>('[data-wiki-entry]');
-    selectedId = candidates[next].id;
+    selectEntry(candidates[next].id, false);
     buttons?.[next]?.focus({ preventScroll: true });
     buttons?.[next]?.scrollIntoView({ block: 'nearest' });
     detailPane?.scrollTo(0, 0);
   }
 
+  function selectEntry(id: string, reveal = true) {
+    if (id !== entry?.id) onNavigate(searchOrigin);
+    closeTypeahead();
+    selectedId = id;
+    if (reveal) void revealArticle(false);
+  }
+
   async function revealArticle(moveFocus: boolean, resetScroll = true) {
+    const revision = ++articleRevision;
     await tick();
+    if (revision !== articleRevision || detailPane?.closest('[hidden]')) return;
     if (resetScroll) detailPane?.scrollTo(0, 0);
     if (moveFocus || !matchMedia('(min-width: 761px) and (min-height: 570px)').matches) {
       const heading = detailPane?.querySelector<HTMLElement>('.wiki-entry-title');
@@ -339,14 +395,14 @@
         <nav class="wiki-categories" aria-label="Wiki categories">
           {#each categories as option (option.id)}
             <button type="button" class="btn" aria-pressed={category === option.id}
-              onclick={() => { if (option.id !== category) setCategory(option.id); }}>{option.name}</button>
+              onclick={() => browseCategory(option.id)}>{option.name}</button>
           {/each}
         </nav>
         <div class="wiki-search-bar">
           {#if history.length}
             <button type="button" class="btn small" onclick={goBack}>Back to previous entry</button>
           {/if}
-          <select id="wikiKindSelect" value={category} onchange={e => setCategory(e.currentTarget.value as Category)} aria-label="Wiki category">
+          <select id="wikiKindSelect" value={category} onchange={e => browseCategory(e.currentTarget.value as Category)} aria-label="Wiki category">
             <option value="pokemon">Pokémon</option>
             <option value="move">Move</option>
             <option value="ability">Ability</option>
@@ -453,7 +509,7 @@
               tabindex={candidate.id === entry?.id ? 0 : -1}
               aria-current={candidate.id === entry?.id ? 'true' : undefined}
               onkeydown={e => browseKeys(e, i)}
-              onclick={() => { selectedId = candidate.id; void revealArticle(false); }}>
+              onclick={() => selectEntry(candidate.id)}>
               {#if category === 'item'}<span class="wiki-icon"><ItemChip item={candidate.name} imageOnly lazy /></span>{/if}
               <span class="wiki-index-content">
                 <strong>{candidate.name}</strong>

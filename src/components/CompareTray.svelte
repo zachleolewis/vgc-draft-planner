@@ -1,3 +1,7 @@
+<script module lang="ts">
+  export type CompareView = 'stats' | 'roles' | 'types' | 'draft' | 'evidence';
+</script>
+
 <script lang="ts">
   import { roleLabel } from '../lib/roleLabel.ts';
   import type { DraftLens } from '../../shared/types.ts';
@@ -15,7 +19,11 @@
   import TypeChip from './TypeChip.svelte';
   import DraftFlowPickSearch from './DraftFlowPickSearch.svelte';
 
-  let { onInspect }: { onInspect?: (id: string) => void } = $props();
+  let { onInspect, onNavigate, viewId = $bindable('stats') }: {
+    onInspect?: (id: string) => void;
+    onNavigate?: () => void;
+    viewId?: CompareView;
+  } = $props();
   type Cell = { label: string; detail?: string; value?: number | null; bar?: boolean; tags?: string[] };
   type Metric = { label: string; displayLabel?: string; cells: Cell[] };
   type Section = { title: string; metrics: Metric[] };
@@ -26,7 +34,6 @@
     { id: 'draft', label: 'Draft cost', title: 'Does this pick fit the budget?', note: 'Each pick is tested against the same roster. The floor is the cheapest distinct-species finish, not a recommended team.' },
     { id: 'evidence', label: 'Evidence', title: 'What do the sources show?', note: 'Separate tournament and ranked samples. Not win forecasts.' },
   ] as const;
-  type ViewId = typeof views[number]['id'];
   let desk = $state<HTMLDivElement>();
   async function unpin(row: CompactRow) {
     const index = rows.findIndex(r => r.id === row.id);
@@ -61,7 +68,6 @@
     });
   }
 
-  let viewId = $state<ViewId>('stats');
   let requestedRef = $state('');
   const view = $derived(views.find(v => v.id === viewId) ?? views[0]);
   const absent = 'Not available';
@@ -183,6 +189,11 @@
     new Set(m.cells.map(c => c.label + '\n' + (c.detail ?? ''))).size > 1) })).filter(s => s.metrics.length));
   const hiddenCount = $derived(sections.reduce((n,s) => n+s.metrics.length,0) - visible.reduce((n,s) => n+s.metrics.length,0));
   const inspect = (row: CompactRow) => { if (onInspect) onInspect(row.id); else void store.selectMon(row.id); };
+  function openView(next: CompareView) {
+    if (next === viewId) return;
+    onNavigate?.();
+    viewId = next;
+  }
 </script>
 
 <div id="compareTray" class="compare-desk" bind:this={desk}>
@@ -208,7 +219,7 @@
   {:else}
     <div class="perspectives" role="group" aria-label="Comparison views">
       {#each views as v (v.id)}
-        <button type="button" aria-pressed={viewId === v.id} onclick={() => { viewId = v.id; }}>{v.label}</button>
+        <button type="button" aria-pressed={viewId === v.id} onclick={() => openView(v.id)}>{v.label}</button>
       {/each}
     </div>
     <div class="view-heading">

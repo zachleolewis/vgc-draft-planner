@@ -12,11 +12,11 @@
   import DraftPlanPanel from './components/DraftPlanPanel.svelte';
   import TargetsPanel from './components/TargetsPanel.svelte';
   import DraftHistoryPanel from './components/DraftHistoryPanel.svelte';
-  import CompareTray from './components/CompareTray.svelte';
+  import CompareTray, { type CompareView } from './components/CompareTray.svelte';
   import AssistantPanel from './components/AssistantPanel.svelte';
   import SetupDialog from './components/SetupDialog.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
-  import WikiDialog from './components/WikiDialog.svelte';
+  import WikiDialog, { type WikiNavigationLocation } from './components/WikiDialog.svelte';
   import DraftFlowPanel from './components/DraftFlowPanel.svelte';
   import WorkspaceTabs from './components/WorkspaceTabs.svelte';
   import type { WorkspaceId } from './lib/workspaces.ts';
@@ -27,7 +27,9 @@
     { id: 'live', label: 'Live' },
     { id: 'history', label: 'History' },
   ] as const;
-  let active = $state<(typeof views)[number]['id']>('plan');
+  type BoardView = (typeof views)[number]['id'];
+  type RosterView = 'list' | 'six';
+  let active = $state<BoardView>('plan');
   const live = $derived(store.draftState.mode === 'live');
   const shownViews = $derived(views.filter(view => live || (view.id !== 'live' && view.id !== 'history')));
   const budgetStatus = $derived(store.userCoach ? store.budgetStatusFor(store.userCoach.id) : 'recorded');
@@ -40,45 +42,174 @@
   let topHeight = $state(42);
   const scrolls: Partial<Record<WorkspaceId, number>> = {};
   let scoutRole = $state('');
-  let rosterView = $state<'list'|'six'>('list');
+  let compareView = $state<CompareView>('stats');
+  let rosterView = $state<RosterView>('list');
   let reviewToken = 0;
   let reviewSeed = $state<{id: string; pick: number; coachId: string; token: number} | null>(null);
   function reviewPick(id: string) {
     const turn = store.currentTurn;
     const coach = turn && store.draftState.coaches[turn.coachIndex];
     if (!coach) return;
-    active = 'live';
+    openBoardView('live');
     reviewSeed = { id, coachId: coach.id, pick: store.draftState.picks.length + 1, token: ++reviewToken };
   }
 
 
-  function openWorkspace(id: WorkspaceId, focusTab = true) {
+  function showWorkspace(id: WorkspaceId, focusTab = false, restoreScroll = true) {
     const changed = workspaceId !== id;
     if (changed) scrolls[workspaceId] = window.scrollY;
     if (!seen.includes(id)) seen = [...seen, id];
     workspaceId = id;
+    const revision = navigationRevision;
     void tick().then(() => {
-      if (workspaceId !== id) return;
-      if (changed) window.scrollTo({ top: scrolls[id] ?? 0, behavior: 'instant' });
+      if (workspaceId !== id || revision !== navigationRevision) return;
+      if (changed && restoreScroll) window.scrollTo({ top: scrolls[id] ?? 0, behavior: 'instant' });
       if (focusTab) document.getElementById('workspace-tab-'+id)?.focus({ preventScroll: true });
     });
   }
 
-  function openScout(role?: string) {
-    if (role !== undefined) scoutRole = role;
-    openWorkspace('shortlists');
+  function openWorkspace(id: WorkspaceId) {
+    if (workspaceId !== id) recordLocation();
+    showWorkspace(id, true);
   }
 
-  type ReturnPoint = { workspace: WorkspaceId; focus: HTMLElement | null; scroll: number; label: string };
+  function openScout(role?: string) {
+    if (workspaceId !== 'shortlists' || (role !== undefined && role !== scoutRole)) recordLocation();
+    if (role !== undefined) scoutRole = role;
+    showWorkspace('shortlists', true);
+  }
+
+  function openBoardView(view: BoardView, roster = rosterView) {
+    if (active === view && (view !== 'roster' || rosterView === roster)) return;
+    recordLocation();
+    rosterView = roster;
+    active = view;
+  }
+
+  type ReturnTarget = {
+    location: NavigationDestination;
+    label: string;
+    focus: HTMLElement | null;
+    focusMatch?: { selector: string; index: number };
+  };
+  type ReturnPoint = ReturnTarget & { previous?: ReturnTarget };
   const workspaceLabels: Record<WorkspaceId, string> = { board: 'Draft Board', shortlists: 'Roles', flow: 'Draft Flow', compare: 'Compare', wiki: 'Wiki' };
-  let inspectorReturn = $state<ReturnPoint>();
-  let wikiReturn = $state<ReturnPoint>();
+  let inspectorReturn = $state.raw<ReturnPoint>();
+  let wikiReturn = $state.raw<ReturnPoint>();
   const outsideBoardFilters = $derived(Boolean(inspectorReturn && store.selectedRow &&
     !store.sortedFilteredRows.some(row => row.id === store.selectedRow?.id)));
+  let inspectorPane: HTMLElement;
+  let workbenchPane: HTMLElement;
 
-  function currentLocation(label = workspaceLabels[workspaceId]): ReturnPoint {
-    return { workspace: workspaceId, label, scroll: window.scrollY,
-      focus: document.activeElement instanceof HTMLElement ? document.activeElement : null };
+  type NavigationDestination = { scroll: number } & (
+    | { workspace: 'board'; view: BoardView; roster: RosterView; pokemon: string | null;
+        inspectorScroll: number; workbenchScroll: { top: number; left: number } }
+    | { workspace: 'shortlists'; role: string }
+    | { workspace: 'wiki'; article?: WikiNavigationLocation }
+    | { workspace: 'compare'; view: CompareView }
+    | { workspace: 'flow' }
+  );
+  type NavigationLocation = { destination: NavigationDestination; origin?: ReturnPoint };
+  const historyLimit = 50;
+  let back = $state.raw<NavigationLocation[]>([]);
+  let forward = $state.raw<NavigationLocation[]>([]);
+  let navigationRevision = 0;
+  let wiki: ReturnType<typeof WikiDialog> | undefined = $state();
+
+  function captureDestination(article?: WikiNavigationLocation): NavigationDestination {
+    const scroll = window.scrollY;
+    switch (workspaceId) {
+      case 'board':
+        return { workspace: 'board', scroll, view: active, roster: rosterView,
+          pokemon: store.draftState.selectedId ?? null,
+          inspectorScroll: inspectorPane.scrollTop,
+          workbenchScroll: { top: workbenchPane.scrollTop, left: workbenchPane.scrollLeft } };
+      case 'shortlists':
+        return { workspace: 'shortlists', scroll, role: scoutRole };
+      case 'wiki':
+        return { workspace: 'wiki', scroll, article: article ?? wiki?.getNavigationLocation() };
+      case 'compare':
+        return { workspace: 'compare', scroll, view: compareView };
+      default:
+        return { workspace: workspaceId, scroll };
+    }
+  }
+
+  function currentOrigin() {
+    if (workspaceId === 'board') return inspectorReturn;
+    if (workspaceId === 'wiki') return wikiReturn;
+  }
+
+  function captureLocation(article?: WikiNavigationLocation): NavigationLocation {
+    return { destination: captureDestination(article), origin: currentOrigin() };
+  }
+
+  function recordLocation(article?: WikiNavigationLocation) {
+    back = [...back.slice(1 - historyLimit), captureLocation(article)];
+    forward = [];
+    navigationRevision++;
+  }
+
+  function navigateHistory(direction: 'back' | 'forward') {
+    const target = (direction === 'back' ? back : forward).at(-1);
+    if (!target) return;
+    const current = captureLocation();
+    if (direction === 'back') {
+      back = back.slice(0, -1);
+      forward = [...forward, current];
+    } else {
+      forward = forward.slice(0, -1);
+      back = [...back, current];
+    }
+    restoreLocation(target.destination, target.origin);
+  }
+
+  function restoreLocation(target: NavigationDestination, origin?: ReturnPoint, returnFocus?: ReturnTarget) {
+    const revision = ++navigationRevision;
+    showWorkspace(target.workspace, false, false);
+    if (target.workspace === 'board') {
+      active = shownViews.some(view => view.id === target.view) ? target.view : 'plan';
+      rosterView = target.roster;
+      inspectorReturn = origin;
+      const pokemon = target.pokemon && store.dataById.has(target.pokemon) ? target.pokemon : null;
+      if (store.draftState.selectedId !== pokemon) {
+        void store.selectMon(pokemon, { recordNavigation: false });
+      }
+    } else if (target.workspace === 'shortlists') {
+      scoutRole = target.role;
+    } else if (target.workspace === 'compare') {
+      compareView = target.view;
+    } else if (target.workspace === 'wiki') {
+      wikiReturn = origin;
+      if (target.article) void wiki?.restoreNavigationLocation(target.article);
+    }
+    void tick().then(() => {
+      if (revision !== navigationRevision) return;
+      window.scrollTo({ top: target.scroll, behavior: 'instant' });
+      if (target.workspace === 'board') {
+        inspectorPane.scrollTop = target.inspectorScroll;
+        workbenchPane.scrollTo(target.workbenchScroll);
+      }
+      if (returnFocus) focusReturnTarget(returnFocus);
+    });
+  }
+
+  function currentReturnPoint(label = workspaceLabels[workspaceId]): ReturnPoint {
+    const focus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const point: ReturnPoint = { location: captureDestination(), label, focus };
+    const origin = currentOrigin();
+    if (origin) {
+      // Keep the immediate previous return without storing an unbounded chain.
+      point.previous = { location: origin.location, label: origin.label, focus: origin.focus, focusMatch: origin.focusMatch };
+    }
+    const kind = focus?.dataset.wikiKind;
+    const key = focus?.dataset.wikiKey;
+    if (kind && key && focus && inspectorPane.contains(focus)) {
+      const selector = `button[data-wiki-kind="${CSS.escape(kind)}"][data-wiki-key="${CSS.escape(key)}"]`;
+      const index = [...inspectorPane.querySelectorAll(selector)].indexOf(focus);
+      if (index >= 0) point.focusMatch = { selector, index };
+    }
+    return point;
   }
 
   const stackedBoard = () => matchMedia('(max-width: 760px)').matches;
@@ -97,21 +228,28 @@
     }
   }
 
+  function focusReturnTarget(origin: ReturnTarget) {
+    let focus = origin.focus;
+    if (!focus?.isConnected && origin.focusMatch) {
+      focus = inspectorPane.querySelectorAll<HTMLElement>(origin.focusMatch.selector)[origin.focusMatch.index] ?? null;
+    }
+    if (focus?.isConnected && !focus.closest('[hidden]')) {
+      focus.focus({ preventScroll: true });
+      reveal(focus, stickyInset());
+    } else document.getElementById('workspace-tab-' + origin.location.workspace)?.focus({ preventScroll: true });
+  }
+
   function returnTo(origin: ReturnPoint) {
-    openWorkspace(origin.workspace, false);
-    void tick().then(() => {
-      if (workspaceId !== origin.workspace) return;
-      window.scrollTo({ top: origin.scroll, behavior: 'instant' });
-      if (origin.focus?.isConnected && !origin.focus.closest('[hidden]')) {
-        origin.focus.focus({ preventScroll: true });
-        reveal(origin.focus, stickyInset());
-      } else document.getElementById('workspace-tab-' + origin.workspace)?.focus({ preventScroll: true });
-    });
+    recordLocation();
+    if (workspaceId === 'board') inspectorReturn = undefined;
+    if (workspaceId === 'wiki') wikiReturn = undefined;
+    restoreLocation(origin.location, origin.previous, origin);
   }
 
   function revealInspector() {
+    const revision = navigationRevision;
     void tick().then(() => {
-      if (workspaceId !== 'board') return;
+      if (workspaceId !== 'board' || revision !== navigationRevision) return;
       const inspector = document.getElementById('workspace-pick-inspector');
       if (!inspector) return;
       inspector.focus({ preventScroll: true });
@@ -131,30 +269,42 @@
   }
 
   function openInspector(id: string) {
-    if (workspaceId !== 'board') inspectorReturn = currentLocation();
-    void store.selectMon(id);
-    openWorkspace('board', false);
+    if (workspaceId !== 'board' || id !== store.draftState.selectedId) recordLocation();
+    if (workspaceId !== 'board') inspectorReturn = currentReturnPoint();
+    void store.selectMon(id, { recordNavigation: false });
+    showWorkspace('board');
     revealInspector();
   }
 
   function selectBoardRow(id: string, row: HTMLElement) {
-    if (!stackedBoard()) {
+    const stacked = stackedBoard();
+    if (stacked || id !== store.draftState.selectedId) recordLocation();
+    void store.selectMon(id, { recordNavigation: false });
+    if (!stacked) {
       inspectorReturn = undefined;
-      void store.selectMon(id);
       return;
     }
-    inspectorReturn = { ...currentLocation('Draft Board'), focus: row };
-    openInspector(id);
+    inspectorReturn = { location: captureDestination(), label: 'Draft Board', focus: row };
+    revealInspector();
   }
 
   $effect(() => {
-    if (store.wikiRequest) untrack(() => {
-      if (workspaceId !== 'wiki') {
+    const request = store.wikiRequest;
+    if (request) untrack(() => {
+      const switchedWorkspace = workspaceId !== 'wiki';
+      if (switchedWorkspace) {
+        recordLocation();
         const fromInspector = document.activeElement?.closest('#workspace-pick-inspector');
-        wikiReturn = currentLocation(workspaceId === 'board' && fromInspector && store.selectedRow
+        wikiReturn = currentReturnPoint(workspaceId === 'board' && fromInspector && store.selectedRow
           ? store.selectedRow.n + ' on Draft Board' : workspaceLabels[workspaceId]);
+        showWorkspace('wiki');
       }
-      openWorkspace('wiki', false);
+      const revision = navigationRevision;
+      void tick().then(() => {
+        if (workspaceId === 'wiki' && revision === navigationRevision && store.wikiRequest === request) {
+          wiki?.openReference(request.kind, request.key, !switchedWorkspace);
+        }
+      });
     });
   });
 
@@ -178,6 +328,7 @@
   const rightMax = $derived(Math.max(MIN.right, Math.min(MAX.right, budget - leftWidth)));
   const comparisonCount = $derived(store.draftState.compareIds.length);
   onMount(() => {
+    const unsubscribe = store.onInspectorSelect(() => { if (workspaceId === 'board') recordLocation(); });
     void store.initPlanner().catch(() => {});
     try {
       const local = JSON.parse(localStorage.getItem(WIDTH_KEY) || '{}');
@@ -200,7 +351,7 @@
     const tabbar = chrome.querySelector('.workspaces');
     if (topbar) observer.observe(topbar);
     if (tabbar) observer.observe(tabbar);
-    return () => observer.disconnect();
+    return () => { unsubscribe(); observer.disconnect(); };
   });
   let lastMode: 'pre-draft' | 'live' = 'pre-draft';
   $effect(() => {
@@ -290,7 +441,8 @@
 
 <div class="planner-app" style:--planner-chrome={chromeHeight+'px'} style:--planner-top={topHeight+'px'}>
 <div class="planner-chrome" bind:this={chrome}>
-  <Header board={workspaceId==='board'}>
+  <Header board={workspaceId==='board'} canGoBack={back.length > 0} canGoForward={forward.length > 0}
+    onBack={() => navigateHistory('back')} onForward={() => navigateHistory('forward')}>
     {#snippet tabs()}<WorkspaceTabs active={workspaceId} compareCount={comparisonCount} onSelect={openWorkspace} />{/snippet}
   </Header>
 </div>
@@ -300,14 +452,14 @@
 <main class="layout draft-workspace" bind:this={workspace}
   style:--workspace-left={span ? leftWidth + 'px' : undefined}
   style:--workspace-right={span ? rightWidth + 'px' : undefined}>
-  <aside class="panel workspace-inspector" data-panel-id="inspector" id="workspace-pick-inspector" aria-label="Pick inspector" tabindex="-1">
+  <aside class="panel workspace-inspector" data-panel-id="inspector" id="workspace-pick-inspector" aria-label="Pick inspector" tabindex="-1" bind:this={inspectorPane}>
     <div class="panel-head">
       <h2 class="panel-title">Pick inspector</h2>
       <span id="selectedConfidence" class="muted">{store.selectedRow?.cf || '-'}</span>
     </div>
     <div class="panel-body">
       {#if inspectorReturn}
-        <button type="button" class="btn small context-return" onclick={() => { if (inspectorReturn) returnTo(inspectorReturn); inspectorReturn = undefined; }}>Back to {inspectorReturn.label}</button>
+        <button type="button" class="btn small context-return" onclick={() => { if (inspectorReturn) returnTo(inspectorReturn); }}>Back to {inspectorReturn.label}</button>
       {/if}
       {#if outsideBoardFilters}<p class="muted context-return">This Pokémon is hidden by Board filters.</p>{/if}
       <Inspector onOpenScout={openScout} onReviewPick={reviewPick} />
@@ -348,19 +500,19 @@
     <nav class="workspace-views" aria-label="Draft workspace views">
       {#each shownViews as view (view.id)}
         <button type="button" class="btn small" aria-pressed={active === view.id}
-          aria-controls="workspace-view" onclick={() => { active = view.id; }}>
+          aria-controls="workspace-view" onclick={() => openBoardView(view.id)}>
           {view.label}
         </button>
       {/each}
     </nav>
-    <section class="panel-body workspace-view" id="workspace-view" aria-label={views.find((view) => view.id === active)?.label}>
+    <section class="panel-body workspace-view" id="workspace-view" aria-label={views.find((view) => view.id === active)?.label} bind:this={workbenchPane}>
       {#if active === 'plan'}
-        <DraftPlanPanel onBattleSix={() => { rosterView = 'six'; active = 'roster'; }} />
+        <DraftPlanPanel onBattleSix={() => openBoardView('roster', 'six')} />
       {:else if active === 'roster'}
         <h3 class="roster-heading">{!live ? 'Planning roster' : store.draftState.transactions.length ? 'Current roster' : 'Drafted roster'}</h3>
         <div class="roster-tools" role="group" aria-label="Roster views">
-          <button class="btn small" type="button" aria-pressed={rosterView==='list'} onclick={() => rosterView='list'}>Roster list</button>
-          <button class="btn small" type="button" aria-pressed={rosterView==='six'} onclick={() => rosterView='six'}>Battle six</button>
+          <button class="btn small" type="button" aria-pressed={rosterView==='list'} onclick={() => openBoardView('roster', 'list')}>Roster list</button>
+          <button class="btn small" type="button" aria-pressed={rosterView==='six'} onclick={() => openBoardView('roster', 'six')}>Battle six</button>
         </div>
         {#if rosterView === 'six'}<RoleChecklistPanel section="battleSix" />
         {:else}
@@ -368,7 +520,7 @@
           <button class="btn small context-return" type="button" onclick={() => store.exportRosterAsCsv()}>Export roster CSV</button>
           {#if live && store.draftState.completedAt}<TransactionsPanel />{/if}
         {/if}
-      {:else if active === 'live'}<AssistantPanel onHistory={() => active = 'history'} {reviewSeed} onConsumeReview={() => reviewSeed=null} onInspect={openInspector} />
+      {:else if active === 'live'}<AssistantPanel onHistory={() => openBoardView('history')} {reviewSeed} onConsumeReview={() => reviewSeed=null} onInspect={openInspector} />
       {:else}<DraftHistoryPanel onInspect={openInspector} />
       {/if}
     </section>
@@ -393,23 +545,23 @@
   <div class="tool-panel shortlist-content" id="workspace-panel-shortlists" role="tabpanel"
     aria-labelledby="workspace-tab-shortlists" hidden={workspaceId!=='shortlists'}>
     {#if seen.includes('shortlists')}
-      <TargetsPanel wide bind:queue={scoutRole} onInspect={openInspector} />
+      <TargetsPanel wide bind:queue={scoutRole} onInspect={openInspector} onNavigate={recordLocation} />
     {/if}
   </div>
   <div class="tool-panel compare-content" id="workspace-panel-compare" role="tabpanel"
     aria-labelledby="workspace-tab-compare" hidden={workspaceId!=='compare'}>
     {#if seen.includes('compare')}
-      <CompareTray onInspect={openInspector} />
+      <CompareTray bind:viewId={compareView} onInspect={openInspector} onNavigate={recordLocation} />
     {/if}
   </div>
   <div class="tool-panel reference-content" id="workspace-panel-wiki" role="tabpanel"
     aria-labelledby="workspace-tab-wiki" hidden={workspaceId!=='wiki'}>
     {#if workspaceId === 'wiki' && wikiReturn}
       <div class="wiki-return">
-        <button type="button" class="btn small" onclick={() => { if (wikiReturn) returnTo(wikiReturn); wikiReturn = undefined; }}>Back to {wikiReturn.label}</button>
+        <button type="button" class="btn small" onclick={() => { if (wikiReturn) returnTo(wikiReturn); }}>Back to {wikiReturn.label}</button>
       </div>
     {/if}
-    {#if seen.includes('wiki')}<WikiDialog onInspect={openInspector} />{/if}
+    {#if seen.includes('wiki')}<WikiDialog bind:this={wiki} onInspect={openInspector} onNavigate={recordLocation} />{/if}
   </div>
 </main>
 </div>

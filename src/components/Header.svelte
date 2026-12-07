@@ -6,7 +6,14 @@
   import type { DraftLens } from '../../shared/types.ts';
   import { store } from '../lib/state.svelte.ts';
 
-  let { board, tabs }: {board: boolean; tabs: Snippet} = $props();
+  let { board, tabs, canGoBack, canGoForward, onBack, onForward }: {
+    board: boolean;
+    tabs: Snippet;
+    canGoBack: boolean;
+    canGoForward: boolean;
+    onBack: () => void;
+    onForward: () => void;
+  } = $props();
 
   let nowMs = $state(Date.now());
   let openForecasts = $state<Record<string, boolean>>({});
@@ -182,16 +189,28 @@
       <option value="smogon">Ranked only</option>
     </select>
   </label>
-  <button
-    class="btn small"
-    id="settingsBtn"
-    type="button"
-    onclick={() => {
-      store.dialogs.settings = true;
-    }}
-  >
-    Settings
-  </button>
+  <div class="settings-and-history">
+    <button
+      class="btn small"
+      id="settingsBtn"
+      type="button"
+      onclick={() => {
+        store.dialogs.settings = true;
+      }}
+    >
+      Settings
+    </button>
+    <nav class="navigation-history" aria-label="Navigation history">
+      <button type="button" class="btn small" aria-label="Go back" title="Go back"
+        aria-disabled={!canGoBack} onclick={() => { if (canGoBack) onBack(); }}>
+        <span aria-hidden="true">&larr;</span>
+      </button>
+      <button type="button" class="btn small" aria-label="Go forward" title="Go forward"
+        aria-disabled={!canGoForward} onclick={() => { if (canGoForward) onForward(); }}>
+        <span aria-hidden="true">&rarr;</span>
+      </button>
+    </nav>
+  </div>
 </header>
 {@render tabs()}
 
@@ -305,5 +324,30 @@
   .source-control { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
   .lens-select {
     width: auto;
+  }
+  .settings-and-history {
+    display: grid;
+    gap: 4px;
+    margin-inline-start: auto;
+  }
+  .navigation-history {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(30px, 1fr));
+    gap: 4px;
+  }
+  .navigation-history .btn {
+    min-block-size: 28px;
+    font-size: var(--fs-md);
+    line-height: 1;
+  }
+  .navigation-history .btn[aria-disabled='true'] {
+    background: var(--bg);
+    border-color: var(--line2);
+    color: var(--muted);
+    cursor: default;
+    opacity: .65;
+  }
+  @media (pointer: coarse) {
+    .navigation-history .btn { min-block-size: 36px; }
   }
 </style>
