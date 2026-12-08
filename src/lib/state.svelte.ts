@@ -27,7 +27,7 @@ import {
   requiredItemFallback,
   rolesOf,
 } from '../../shared/scoring.ts';
-import { normalizeTheme, readTheme, writeTheme, type ThemePreference } from './appearance.ts';
+import { normalizeTheme, readTheme, writeTheme, readSpriteTheme, writeSpriteTheme, type ThemePreference, type SpriteTheme } from './appearance.ts';
 import { pinnedRules, replayOwnership, previewTransaction, stabilizeTransactions, type Operation } from './rosterLedger.ts';
 import { editFlowOptions } from './draftFlow.ts';
 import { loadCatalogFeed, saveCatalogFeed } from './db.ts';
@@ -74,6 +74,7 @@ export interface UiPrefs {
   bigBoard: boolean;
   crt: boolean;
   theme: ThemePreference;
+  spriteTheme: SpriteTheme | null;
   cols: {
     cost: boolean;
     score: boolean;
@@ -197,6 +198,7 @@ const uiPrefs = $state<UiPrefs>({
   bigBoard: false,
   crt: readCrtPreference(),
   theme: readTheme(),
+  spriteTheme: readSpriteTheme(),
   cols: { cost: true, score: true, conf: true, types: true, roles: true, watch: true },
   page: 1,
   pageSize: 0,
@@ -426,6 +428,11 @@ export function switchLeague(id: string) {
 export function addLeaguePack(raw: unknown) {
   const reviewed = reviewLeaguePack(raw);
   if (reviewed.issues.length) throw new Error(reviewed.issues.slice(0, 8).join(' • '));
+  const key = JSON.stringify({ ...reviewed.pack, entries: [...reviewed.pack.entries].sort((a,b) => a.formId.localeCompare(b.formId)) });
+  const existing = leagueSlots.find(({ pack }) => key === JSON.stringify({
+    ...pack, entries: [...pack.entries].sort((a,b) => a.formId.localeCompare(b.formId)),
+  }));
+  if (existing) return switchLeague(existing.id);
   if (leagueSlots.length >= 40) throw new Error('Up to 40 custom leagues can be saved in this browser.');
   const id = globalThis.crypto?.randomUUID?.() || makeUid() + '-' + makeUid();
   const next = [...leagueSlots, { id, pack: reviewed.pack }];
@@ -1196,6 +1203,12 @@ export function setTheme(value: ThemePreference): void {
   writeTheme(uiPrefs.theme);
 }
 
+export function setSpriteTheme(value: SpriteTheme): void {
+  uiPrefs.spriteTheme = value;
+  writeSpriteTheme(value);
+  setTheme('pokemon');
+}
+
 export function toggleCrt(): void {
   uiPrefs.crt = !uiPrefs.crt;
   try { localStorage.setItem(CRT_PREF_KEY, uiPrefs.crt ? 'on' : 'off'); } catch { /* Display works for this session. */ }
@@ -1538,6 +1551,7 @@ export const store = {
   setNotes,
   toggleCrt,
   setTheme,
+  setSpriteTheme,
   setPanelCollapsed,
   setLayoutColumns,
   resetPanelLayout,

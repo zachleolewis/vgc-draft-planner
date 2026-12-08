@@ -128,3 +128,56 @@ html[data-theme="daylight"],
   --crt-vignette: rgb(61 82 110 / 12%);
   --crt-glow: rgb(71 117 143 / 25%);
 }
+
+/* Recognizable sprite hues on a controlled, high-contrast dark palette.
+   Neutral text and semantic statuses do not inherit arbitrary sprite colors. */
+[data-theme="amethyst"] { --palette-raw: #ab72ff; --palette-secondary-raw: #eb7bc0; }
+[data-theme="ember"] { --palette-raw: #ff7433; --palette-secondary-raw: #ffc166; }
+[data-theme="tidepool"] { --palette-raw: #20c7a7; --palette-secondary-raw: #70caff; }
+[data-theme="rosewood"] { --palette-raw: #f575a9; --palette-secondary-raw: #ffc2a4; }
+[data-theme="honey"] { --palette-raw: #edb32d; --palette-secondary-raw: #e87a43; }
+[data-theme="glacier"] { --palette-raw: #7fbdfc; --palette-secondary-raw: #a6efeb; }
+
+:is(html,.theme-preview):is([data-theme="amethyst"], [data-theme="ember"],
+  [data-theme="tidepool"], [data-theme="rosewood"], [data-theme="honey"],
+  [data-theme="glacier"], [data-theme="pokemon"]) {
+  color-scheme: dark;
+  --bg: color-mix(in srgb, #090b12 94%, var(--palette-raw, #839aff));
+  --panel: color-mix(in srgb, #10141d 92%, var(--palette-raw, #839aff));
+  --panel2: color-mix(in srgb, #151925 87%, var(--palette-raw, #839aff));
+  --line: color-mix(in srgb, #293448 75%, var(--palette-raw, #839aff));
+  --line2: color-mix(in srgb, #8796ac 80%, var(--palette-raw, #839aff));
+  --text: #f1f3fa;
+  --muted: #bcc8d8;
+  --accent: color-mix(in srgb, #f0f4ff 66%, var(--palette-raw, #839aff));
+  --accent2: color-mix(in srgb, #e3faff 68%, var(--palette-secondary-raw, #a7ceff));
+  --warn: #ffda85;
+  --bad: #ffa8b2;
+  --good: #a3efc1;
+  --sel: var(--accent2);
+  --taken: var(--bad);
+  --control: #b7c7ff;
+  --special: #f4b9ff;
+  --item: var(--accent2);
+  --cost: var(--warn);
+  --grid: var(--line2);
+  --chrome-bg: var(--bg);
+  --surface-inset: var(--panel);
+  --surface-highlight: var(--panel2);
+  --action-hover: color-mix(in srgb, var(--accent) 72%, white);
+  --surface-selected: color-mix(in srgb, var(--panel2) 82%, var(--accent2));
+  --row-stripe: var(--panel);
+  --row-hover: var(--panel2);
+  --surface-danger: #351d2b;
+  --surface-warning: #322a1d;
+  --dialog-shadow: #080910;
+  --dialog-backdrop: rgb(6 8 15 / 82%);
+  --surface-success: #18322a;
+  --surface-note: var(--panel2);
+  --surface-info: var(--panel2);
+  --table-head: var(--panel2);
+  --table-active: var(--surface-selected);
+  --crt-line: rgb(0 0 0 / 15%);
+  --crt-vignette: rgb(0 0 0 / 22%);
+  --crt-glow: color-mix(in srgb, var(--accent) 35%, transparent);
+}

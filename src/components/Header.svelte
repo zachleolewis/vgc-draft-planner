@@ -19,6 +19,14 @@
   let openForecasts = $state<Record<string, boolean>>({});
   let scoutingGrid: HTMLDivElement | undefined = $state();
 
+  let lastLeagueId = store.activeLeagueId;
+  $effect(() => {
+    const id = store.activeLeagueId;
+    if (id === lastLeagueId) return;
+    lastLeagueId = id;
+    openForecasts = {};
+  });
+
   function jumpToOnClock() {
     const card = scoutingGrid?.querySelector<HTMLElement>('.on-clock');
     if (!card || !scoutingGrid) return;
@@ -130,7 +138,19 @@
 
 <header class="topbar" class:off-board={!board}>
   <div class="header-identity">
-    <div class="brand">ctcl@vgc:~/m-d$<span class="cursor" aria-hidden="true">_</span></div>
+    <label class="league-control">
+      <span aria-hidden="true" class="league-prompt">&gt;_</span>
+      <select aria-label="Switch league" class="btn small league-select" title={'Switch draft league: ' + store.currentLeague.name}
+        disabled={!store.ready} value={store.activeLeagueId}
+        onchange={(event) => {
+          if (!store.switchLeague(event.currentTarget.value)) event.currentTarget.value = store.activeLeagueId;
+        }}>
+        <option value="">{store.defaultLeague.name.replace('Regulation ', '')}</option>
+        {#each store.leagueSlots as slot (slot.id)}
+          <option value={slot.id}>{slot.pack.name}{store.leagueSlots.some(other => other.id !== slot.id && other.pack.name === slot.pack.name) ? ' (' + slot.pack.pointCap + ' pts)' : ''}</option>
+        {/each}
+      </select>
+    </label>
     <div id="draftStatus" class="status-pill" class:live={statusLive}>{statusText}</div>
   </div>
   <div class="planner-navigation">
@@ -199,7 +219,7 @@
         value={store.draftState.lens || 'combined'}
         onchange={(e) => store.setLens(e.currentTarget.value as DraftLens)}
       >
-        <option value="combined">Both</option>
+        <option value="combined">Both sources</option>
         <option value="tournament">Tournament only</option>
         <option value="smogon">Ranked only</option>
       </select>
@@ -342,6 +362,15 @@
     min-inline-size: 0;
   }
   .header-identity { flex-wrap: wrap; gap: 6px; }
+  .league-control { display: inline-flex; gap: 5px; align-items: center; min-width: 0; max-width: 100%; }
+  .league-prompt { color: var(--accent); }
+  .league-select {
+    inline-size: clamp(9rem, 13vw, 13rem);
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: var(--header-control-height);
+    text-overflow: ellipsis;
+  }
   .planner-navigation { gap: 8px; }
   .header-actions {
     flex-wrap: wrap;
@@ -386,7 +415,9 @@
       column-gap: 12px;
       font-size: .875rem;
     }
-    .header-identity .status-pill, .header-actions .btn { font-size: inherit; }
+    .header-identity :is(.status-pill, .league-select), .header-actions .btn { font-size: inherit; }
+    .league-select { inline-size: 10.5rem; }
+    .source-control > span { display: none; }
   }
   @media (max-width: 760px) {
     .topbar { display: contents; }

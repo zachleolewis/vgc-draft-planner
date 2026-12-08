@@ -14,6 +14,9 @@ export interface LeaguePack {
   coachCount: number;
   pointCap: number;
   pickCount: number;
+  /** Minimum roster size from league rules; live draft tracking uses the maximum. */
+  minPickCount?: number;
+  draftNotes?: string;
   freeAgentLimit: number;
   tradeLimitPerPartner: number;
   entries: LeagueEntry[];
@@ -35,6 +38,12 @@ export function validateLeaguePack(value: unknown): LeaguePack {
   for (const [v, lo, hi, label] of specs) {
     if (!integer(v, lo, hi)) throw new Error(label + ' must be a whole number from ' + lo + ' to ' + hi + '.');
   }
+  if (value.minPickCount !== undefined && !integer(value.minPickCount, 1, pickCount as number)) {
+    throw new Error('Minimum roster size must be between 1 and the roster limit.');
+  }
+  if (value.draftNotes !== undefined && !text(value.draftNotes, 600)) {
+    throw new Error('Draft notes must be a single line of up to 600 characters.');
+  }
   if (!Array.isArray(entries) || entries.length > 4000) throw new Error('Provide up to 4,000 form entries.');
   const seen = new Set<string>();
   const clean = entries.map((row, index): LeagueEntry => {
@@ -48,7 +57,9 @@ export function validateLeaguePack(value: unknown): LeaguePack {
   });
   return { schemaVersion: 1, name: name.trim(), regulation: regulation.trim(), coachCount: coachCount as number,
     pointCap: pointCap as number, pickCount: pickCount as number, freeAgentLimit: freeAgentLimit as number,
-    tradeLimitPerPartner: tradeLimitPerPartner as number, entries: clean };
+    tradeLimitPerPartner: tradeLimitPerPartner as number,
+    ...(typeof value.minPickCount === 'number' ? { minPickCount: value.minPickCount } : {}),
+    ...(typeof value.draftNotes === 'string' ? { draftNotes: value.draftNotes.trim() } : {}), entries: clean };
 }
 
 export function fallbackCoachCount(regulation = 'M-D'): number {
@@ -97,7 +108,8 @@ export function reviewLeague(pack: LeaguePack, base: readonly CatalogForm[]) {
     minima.set(species, Math.min(minima.get(species) ?? Infinity, row.c!));
   }
   const ordered = [...minima.values()].sort((a,b) => a-b);
-  const cheapest = ordered.length < pack.pickCount ? null : ordered.slice(0, pack.pickCount).reduce((a,b) => a+b, 0);
+  const minimum = pack.minPickCount ?? pack.pickCount;
+  const cheapest = ordered.length < minimum ? null : ordered.slice(0, minimum).reduce((a,b) => a+b, 0);
   return { issues, priced: priced.length, unpriced: rows.filter((r) => r.leagueStatus === 'unpriced').length,
     banned: rows.filter((r) => r.leagueStatus === 'banned').length, cheapest };
 }

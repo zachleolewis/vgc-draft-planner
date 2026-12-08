@@ -393,10 +393,25 @@
     persistWidths();
   }
 
+  let lastLeagueId = store.activeLeagueId;
+  $effect(() => {
+    const id = store.activeLeagueId;
+    if (id === lastLeagueId) return;
+    lastLeagueId = id;
+    navigationRevision++;
+    back = [];
+    forward = [];
+    inspectorReturn = undefined;
+    wikiReturn = undefined;
+    reviewSeed = null;
+    scoutRole = '';
+  });
+
   $effect(() => {
     const theme = store.uiPrefs.theme;
     const scheme = matchMedia(DARK_SCHEME_QUERY);
-    const sync = () => applyTheme(theme, scheme.matches);
+    const sprite = store.uiPrefs.spriteTheme;
+    const sync = () => applyTheme(theme, scheme.matches, sprite);
     sync();
     if (theme === 'system') {
       scheme.addEventListener('change', sync);

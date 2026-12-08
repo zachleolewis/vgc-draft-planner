@@ -15,6 +15,7 @@
   import type { DraftWeights } from '../../shared/types.ts';
   import { legal } from '../../shared/scoring.ts';
   import { safeWebUrl } from '../lib/live.ts';
+  import PokemonThemePicker from './PokemonThemePicker.svelte';
   import { THEMES } from '../lib/appearance.ts';
   import { store } from '../lib/state.svelte.ts';
   import RoleRulesEditor from './RoleRulesEditor.svelte';
@@ -648,6 +649,7 @@
             </label>
           {/each}
         </div>
+        <PokemonThemePicker />
       </fieldset>
 
       <section class="settings-card">

@@ -85,6 +85,92 @@ try {
     }
     await page.close();
   }
+  for (const width of [1440, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    await page.goto(origin + base);
+    const chooser = page.getByRole('combobox', { name: 'Switch league' });
+    await chooser.waitFor();
+    const box = await chooser.boundingBox();
+    assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1);
+    await page.waitForFunction(() => window.POINT_CAP === 115);
+    await page.evaluate(() => { window.state = { ...window.state, planRoster: ['Heatran'] }; });
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Leagues' }).click();
+    const leaguePanel = page.getByRole('tabpanel', { name: 'Leagues' });
+    const fixture = { schemaVersion: 1, name: 'Eight-coach fixture', regulation: 'M-D',
+      coachCount: 8, pointCap: 100, pickCount: 10, minPickCount: 9, freeAgentLimit: 0,
+      tradeLimitPerPartner: 0, draftNotes: 'Verify the legendary limit manually.',
+      entries: [{ formId: 'Garchomp', points: 20, status: 'priced' }] };
+    const upload = process.env.WAVE_LEAGUE_FILE
+      ? process.env.WAVE_LEAGUE_FILE : { name: 'test.league.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(fixture)) };
+    await leaguePanel.getByLabel('Import league JSON').setInputFiles(upload);
+    await leaguePanel.getByRole('button', { name: 'Save and switch' }).click();
+    assert.match(await leaguePanel.innerText(), /9.10 picks/);
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await page.waitForFunction(() => window.POINT_CAP === 100);
+    await page.getByRole('button', { name: 'Start live draft' }).click();
+    const setup = page.getByRole('dialog', { name: 'Set up snake draft' });
+    assert.equal(await setup.locator('#coachCount').inputValue(), '8');
+    await setup.getByRole('button', { name: 'Close', exact: true }).click();
+    const importedId = await chooser.inputValue();
+    assert.ok(importedId);
+    await page.evaluate(() => { window.state = { ...window.state, planRoster: ['Garchomp'] }; });
+    await page.getByRole('tab', { name: 'Compare', exact: true }).click();
+    await chooser.selectOption('');
+    assert.equal(await page.evaluate(() => window.POINT_CAP), 115);
+    assert.deepEqual(await page.evaluate(() => window.state.planRoster), ['Heatran']);
+    await chooser.selectOption(importedId);
+    assert.equal(await page.evaluate(() => window.POINT_CAP), 100);
+    assert.deepEqual(await page.evaluate(() => window.state.planRoster), ['Garchomp']);
+    await page.reload();
+    await page.waitForFunction(() => window.POINT_CAP === 100);
+    assert.equal(await chooser.inputValue(), importedId);
+    assert.deepEqual(await page.evaluate(() => window.state.planRoster), ['Garchomp']);
+
+    const settings = page.getByRole('button', { name: 'Settings', exact: true });
+    await settings.click();
+    await page.getByRole('tab', { name: 'Appearance' }).click();
+    const appearance = page.getByRole('tabpanel', { name: 'Appearance' });
+    for (const name of ['Amethyst', 'Ember', 'Tidepool', 'Rosewood', 'Honey', 'Glacier']) {
+      await appearance.getByRole('radio', { name, exact: true }).check();
+      assert.equal(await page.locator('html').getAttribute('data-theme'), name.toLowerCase());
+    }
+    await appearance.getByRole('searchbox', { name: 'Find Pokémon' }).fill('Heatran');
+    await appearance.getByRole('combobox', { name: 'Pokémon form' }).selectOption('Heatran');
+    await appearance.getByRole('button', { name: 'Apply Pokémon theme' }).click();
+    await appearance.getByText('Heatran · Sprite colors', { exact: true }).waitFor();
+    const spriteAccent = await page.locator('html').evaluate(el => el.style.getPropertyValue('--palette-raw'));
+    assert.match(spriteAccent, /^#[a-f0-9]{6}$/);
+    await page.evaluate(() => {
+      const css = getComputedStyle(document.documentElement);
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      function luma(name) {
+        ctx.fillStyle = css.getPropertyValue(name);
+        ctx.fillRect(0, 0, 1, 1);
+        return [...ctx.getImageData(0,0,1,1).data].slice(0,3).map((x) => {
+          x /= 255;
+          return x <= .04045 ? x/12.92 : ((x+.055)/1.055)**2.4;
+        }).reduce((sum,x,i) => sum+x*[.2126,.7152,.0722][i],0);
+      }
+      for (const fg of ['--accent', '--accent2', '--text', '--muted']) {
+        for (const bg of ['--bg', '--panel', '--panel2', '--surface-selected']) {
+          if ((luma(fg)+.05)/(luma(bg)+.05) < 4.5) throw new Error(fg + ' contrast on ' + bg);
+        }
+      }
+    });
+    assert.ok(await appearance.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'Appearance fits narrow containers');
+    if (process.env.WAVE_SCREENSHOTS) await page.screenshot({ path: process.env.WAVE_SCREENSHOTS + '/wave-appearance-' + width + '.png' });
+    await page.reload();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'pokemon');
+    assert.equal(await page.locator('html').evaluate(el => el.style.getPropertyValue('--palette-raw')), spriteAccent);
+    await settings.click();
+    await page.getByRole('tab', { name: 'Appearance' }).click();
+    await appearance.getByRole('radio', { name: 'Midnight', exact: true }).check();
+    assert.equal(await page.locator('html').evaluate(el => el.style.getPropertyValue('--palette-raw')), '');
+    await page.close();
+  }
   for (const width of [1280, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     const failures = [];
@@ -145,7 +231,9 @@ try {
     assert.match(await boardSprite.getAttribute('src'), /assets\/sprites\/pokemon\/garchomp\.png$/);
     assert.ok(await boardSprite.evaluate(async (img) => { await img.decode(); return img.naturalWidth > 0; }));
     assert.equal(await page.title(), 'CTCL M-D Draft Planner');
-    assert.equal(await page.locator('.topbar .brand').innerText(), 'ctcl@vgc:~/m-d$_');
+    const leagueSelect = page.getByRole('combobox', { name: 'Switch league' });
+    assert.equal(await leagueSelect.inputValue(), '');
+    assert.equal(await leagueSelect.locator('option:checked').innerText(), 'CTCL M-D');
     assert.equal(await page.locator('.public-source').count(), 0);
     assert.ok(await page.evaluate(() => {
       const row = window.DATA_BY_ID.get('Incineroar');

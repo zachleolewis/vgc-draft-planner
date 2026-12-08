@@ -3,18 +3,6 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <script>
-      // Apply the stored palette before CSS paints; validation is also enforced in appearance.ts.
-      try {
-        const theme = localStorage.getItem('vgc-draft-theme-v1');
-        const palette = theme === 'system'
-          ? matchMedia('(prefers-color-scheme: dark)').matches ? 'midnight' : 'daylight'
-          : theme;
-        if (palette === 'retro' || palette === 'midnight' || palette === 'daylight') {
-          document.documentElement.dataset.theme = palette;
-        }
-      } catch { /* Storage may be unavailable, including in offline copies. */ }
-    </script>
     <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
     <title>CTCL M-D Draft Planner</title>
   </head>

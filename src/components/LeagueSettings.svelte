@@ -10,6 +10,8 @@
   let freeAgentLimit = $state<number | undefined>(undefined);
   let tradeLimitPerPartner = $state<number | undefined>(undefined);
   let csv = $state('');
+  let minPickCount = $state<number | undefined>(undefined);
+  let draftNotes = $state('');
   let preview = $state.raw<ReturnType<typeof store.reviewLeaguePack> | null>(null);
   let error = $state('');
   let request = 0;
@@ -19,13 +21,14 @@
     name = pack.name + ' Copy';
     pointCap = pack.pointCap; pickCount = pack.pickCount; coachCount = pack.coachCount;
     freeAgentLimit = pack.freeAgentLimit; tradeLimitPerPartner = pack.tradeLimitPerPartner;
+    minPickCount = pack.minPickCount; draftNotes = pack.draftNotes ?? '';
     csv = ''; error = ''; preview = null; editing = true;
   }
   function review() {
     try {
       error = '';
       const rules = { name, regulation: store.currentLeague.regulation, pointCap, pickCount, coachCount,
-        freeAgentLimit, tradeLimitPerPartner } as LeaguePack;
+        freeAgentLimit, tradeLimitPerPartner, minPickCount, draftNotes: draftNotes.trim() || undefined } as LeaguePack;
       const raw = csv.trim() ? leagueFromCsv(csv, rules, store.catalogRows)
         : { ...rules, schemaVersion: 1, entries: store.currentLeague.entries };
       preview = store.reviewLeaguePack(raw);
@@ -48,6 +51,7 @@
         const pack = preview.pack;
         name = pack.name; pointCap = pack.pointCap; pickCount = pack.pickCount;
         coachCount = pack.coachCount; freeAgentLimit = pack.freeAgentLimit; tradeLimitPerPartner = pack.tradeLimitPerPartner;
+        minPickCount = pack.minPickCount; draftNotes = pack.draftNotes ?? '';
         csv = 'Form ID,Points,Status\n' + pack.entries.map((entry) => [entry.formId, entry.points ?? '', entry.status].join(',')).join('\n');
         editing = false;
       } else { csv = body; }
@@ -77,6 +81,10 @@
     </select>
   </label>
   <p class="help">{store.currentLeague.regulation} · {store.currentLeague.coachCount} coaches · {store.currentLeague.pointCap} points · {store.currentLeague.pickCount} picks · separate draft saves</p>
+  {#if store.currentLeague.draftNotes}<p class="help">{store.currentLeague.draftNotes}</p>{/if}
+  {#if store.currentLeague.minPickCount && store.currentLeague.minPickCount !== store.currentLeague.pickCount}
+    <p class="help">League allows {store.currentLeague.minPickCount}–{store.currentLeague.pickCount} picks. Live tracking uses {store.currentLeague.pickCount} slots per coach.</p>
+  {/if}
   <div class="actions">
     <button type="button" class="btn small" onclick={begin}>Create league</button>
     <button type="button" class="btn small" onclick={() => store.exportLeaguePack()}>Export league JSON</button>
@@ -95,6 +103,10 @@
       <label class="field">Free-agent limit <input type="number" min="0" max="999" step="1" bind:value={freeAgentLimit} /></label>
       <label class="field">Trade limit per partner <input type="number" min="0" max="999" step="1" bind:value={tradeLimitPerPartner} /></label>
     </div>
+    <div class="fields">
+      <label class="field">Minimum picks (optional) <input type="number" min="1" max={pickCount ?? 99} step="1" bind:value={minPickCount} /></label>
+      <label class="field">Draft notes (optional) <input maxlength="600" bind:value={draftNotes} /></label>
+    </div>
     <label class="field">Price spreadsheet (optional) <input type="file" accept=".csv,text/csv" onchange={(event) => readFile(event, false)} /></label>
     <label class="field">Price sheet (optional)
       <textarea maxlength={LEAGUE_FILE_LIMIT} rows="5" bind:value={csv} placeholder="Pokémon,Points,Status"></textarea>
@@ -108,7 +120,8 @@
   {#if preview}
     <div class="review" aria-live="polite">
       <h4>Review {preview.pack.name}</h4>
-      <p>{preview.pack.coachCount} coaches · {preview.pack.pointCap} points · {preview.pack.pickCount} picks</p>
+      <p>{preview.pack.coachCount} coaches · {preview.pack.pointCap} points · {preview.pack.minPickCount && preview.pack.minPickCount !== preview.pack.pickCount ? preview.pack.minPickCount + '–' : ''}{preview.pack.pickCount} picks</p>
+      {#if preview.pack.draftNotes}<p>{preview.pack.draftNotes}</p>{/if}
       <p>{preview.priced} priced · {preview.unpriced} unpriced · {preview.banned} excluded</p>
       {#if preview.issues.length}
         <ul>{#each preview.issues.slice(0, 8) as issue, index (index)}<li>{issue}</li>{/each}</ul>
