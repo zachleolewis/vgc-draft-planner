@@ -69,13 +69,13 @@
     const itemClues = itemRules?.[role] ?? [];
     if (!clues.length && !itemClues.length) return [];
     const p = wikiPokemon(store.wikiDex, row.id);
-    const observed = new Set(store.draftState.lens === 'tournament' ? [] : [
+    const observed = new Set(store.evidenceLens === 'tournament' ? [] : [
       ...(row.mv ?? []).map(x => normWiki(x.name)),
       ...(row.ab ?? []).map(x => normWiki(x.name)),
       ...(row.ec?.abilityForms ?? []).map(x => normWiki(x.ability)),
     ]);
     const dex = new Set([...(championsLearnset(row) ?? []), ...(p?.ab ?? [])].map(normWiki));
-    const items = new Set((store.draftState.lens === 'tournament' ? [] : row.it ?? []).map(x => normWiki(x.name)));
+    const items = new Set((store.evidenceLens === 'tournament' ? [] : row.it ?? []).map(x => normWiki(x.name)));
     return [
       ...clues.filter(n => observed.has(normWiki(n))).map(name => ({ name, observed: true })),
       ...itemClues.filter(n => items.has(normWiki(n))).map(name => ({ name, observed: true })),

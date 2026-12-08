@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { publicProfile } from '../lib/profile.ts';
   import SpriteIcon from './SpriteIcon.svelte';
   import CoachRoster from './CoachRoster.svelte';
   import CoachPickOdds from './CoachPickOdds.svelte';
@@ -216,12 +217,12 @@
         class="btn small lens-select"
         aria-label="Data source"
         title="Switch competitive data source"
-        value={store.draftState.lens || 'combined'}
+        value={store.evidenceLens || 'combined'}
         onchange={(e) => store.setLens(e.currentTarget.value as DraftLens)}
       >
-        <option value="combined">Both sources</option>
-        <option value="tournament">Tournament only</option>
-        <option value="smogon">Ranked only</option>
+        {#if !publicProfile}<option value="combined">Both sources</option>{/if}
+        <option value="tournament">{publicProfile ? 'Tournament' : 'Tournament only'}</option>
+        <option value="smogon">{publicProfile ? 'Historical' : 'Ranked only'}</option>
       </select>
     </label>
     <button

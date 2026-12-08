@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { buildCatalog } from './catalog.mjs';
 import { readSpritePack } from './sprites.mjs';
-import { refresh } from './refresh.mjs';
+import { refreshCompetitive } from './competitive-refresh.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 let pack;
@@ -40,9 +40,19 @@ export default defineConfig(({ mode }) => ({
       },
       async load(id) {
         if (id !== '\0public-catalog') return;
-        const facts = mode === 'refresh' ? await refresh({ consent: process.env.PUBLIC_DATA_APPROVAL }) : [];
+        const feeds = mode === 'refresh' ? await refreshCompetitive({
+          consent: process.env.PUBLIC_DATA_APPROVAL, rows: buildCatalog().data,
+        }) : null;
+        if (feeds) {
+          const { warnings, ...publicData } = feeds;
+          for (const warning of warnings) this.warn(warning);
+          console.info('[feeds] Limitless: ' + feeds.tournament.cohorts.length + ' events, ' +
+            feeds.tournament.cohorts.reduce((n,c)=>n+c.teams,0) + ' teams' + (feeds.tournament.held ? ' (held)' : '') +
+            '; Champions Battle Data: ' + feeds.inGame.generated + (feeds.inGame.held ? ' (held)' : ''));
+          this.emitFile({ type: 'asset', fileName:'assets/feeds-latest.json', source:JSON.stringify(publicData) });
+        }
         const { pokemon, items } = spritePack();
-        const catalog = buildCatalog(facts);
+        const catalog = buildCatalog(feeds);
         if (catalog.data.some(({ id }) => !Object.hasOwn(pokemon, id))) throw new Error('Incomplete catalog sprite map');
         return 'export default ' + JSON.stringify({ ...catalog, sprites: pokemon, itemSprites: items });
       },

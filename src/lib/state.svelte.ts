@@ -256,7 +256,11 @@ const bigBoardRoles = $derived([...new Set([...defaultRoles, ...allRoles])]);
 
 const dataById = $derived.by(() => new Map(data.map((r) => [r.id, r])));
 
-const computed = $derived.by(() => computeAllScores(data, draftState.weights, draftState.lens, tournamentLenses, configMeta?.leagueRules?.regulation));
+const evidenceLens = $derived(publicProfile
+  ? (draftState.lens === 'smogon' ? 'smogon' : 'tournament')
+  : draftState.lens);
+const computed = $derived.by(() => computeAllScores(data, draftState.weights, evidenceLens,
+  tournamentLenses, configMeta?.leagueRules?.regulation, publicProfile));
 
 const roleShortlistedIds = $derived(new Set(Object.values(draftState.roleChains).flat()));
 const pickedIds = $derived.by(() => new Set(draftState.picks.map((p) => p.pokemonId)));
@@ -1378,6 +1382,7 @@ export const store = {
     return typeof window !== 'undefined' && !window.offlineBundle;
   },
   loadWikiDex,
+  get evidenceLens() { return evidenceLens; },
   get tournamentLenses() {
     return tournamentLenses;
   },

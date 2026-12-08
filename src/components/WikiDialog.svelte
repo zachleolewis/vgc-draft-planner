@@ -125,7 +125,7 @@
     return () => { current = false; };
   });
   const loadingDetail = $derived(Boolean(mon && !mon._evLoaded && !window.offlineBundle && detailAttempted !== mon.id));
-  const showRanked = $derived(store.draftState.lens !== 'tournament');
+  const showRanked = $derived(store.evidenceLens !== 'tournament');
   const allowMove = (name: string) => Boolean(wikiDex?.moves[normWiki(name)]);
   const stats = $derived(mon ? pokemonBaseStats(store.wikiDex, mon.id, mon) : null);
   const statScale = $derived(Math.max(180, ...(stats?.slice(0, 6) ?? [])));

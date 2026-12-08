@@ -275,8 +275,7 @@
     return [...new Set(parts)];
   });
 
-  const dailySample = $derived(store.configMeta?.pageRefresh as
-    { generated: string; observations: { id: string; move: string; pct: number }[] } | null | undefined);
+  const competitive = $derived(store.configMeta?.competitiveRefresh as import('../../shared/types.ts').PublicCompetitiveRefresh | undefined);
 
   const championsCredit = $derived.by(() => {
     const meta = (store.configMeta || {}) as {
@@ -496,10 +495,23 @@
             <p class="help"><a href="./assets/NOTICES.txt">Data, sprite and font credits</a> ·
               <a href="./assets/LICENSE.md">Software licenses</a></p>
           {/if}
-          {#if dailySample}
-            <p class="help" id="daily-public-sample">Daily ranked sample ({dailySample.generated}):
-              {dailySample.observations.map((row) => row.id + ' ' + row.move + ' ' + row.pct + '%').join(' · ')}
+          {#if competitive}
+            <p class="help" id="tournament-feed-status">
+              {#if competitive.tournament}
+                Current tournaments: {competitive.tournament.teams} fully matched teams across
+                {competitive.tournament.events} events. Latest event {competitive.tournament.latestEvent}.
+                {competitive.tournament.held ? 'Refresh failed; showing last good data.' : 'Checked ' + competitive.tournament.checkedAt.slice(0, 10) + '.'}
+                <a href="https://docs.limitlesstcg.com/developer">Limitless</a>
+              {:else}Current tournament data unavailable.{/if}
             </p>
+            <p class="help" id="daily-public-sample">
+              {#if competitive.inGame}
+                In-game sample ({competitive.inGame.generated}):
+                {competitive.inGame.observations.map((row) => row.id + ' ' + row.summaries.move.name + ' ' + row.summaries.move.pct + '%').join(' · ')}
+                {competitive.inGame.held ? 'Refresh failed; showing last good data.' : ''}
+              {:else}In-game sample unavailable.{/if}
+            </p>
+            <p class="help">Historical reference: {competitive.historical}. Not blended with current tournament scores.</p>
           {/if}
           {#if championsCredit}
             <p id="championsCredit" class="help">

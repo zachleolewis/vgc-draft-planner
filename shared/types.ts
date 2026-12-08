@@ -199,6 +199,13 @@ export interface WikiDex {
   items: Record<string, WikiItem>;
 }
 
+export interface PublicCompetitiveRefresh {
+  historical: string;
+  tournament: { checkedAt: string; latestEvent: string; teams: number; events: number; held: boolean } | null;
+  inGame: { generated: string; season: string; held: boolean;
+    observations: { id: string; summaries: Record<string, { name: string; pct: number }> }[] } | null;
+}
+
 export interface TournamentLensEntry {
   count?: number;
   u: number;

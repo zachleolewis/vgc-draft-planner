@@ -9,8 +9,8 @@
   "scripts": {
     "build:pages": "vite build --config release/vite.config.mjs",
     "build": "npm run build:pages",
-    "test:pages": "node --test release/refresh.test.mjs && node release/browser.test.mjs",
-    "test": "node --test tests/*.test.js release/refresh.test.mjs",
+    "test:pages": "node --test release/competitive-refresh.test.mjs && node release/browser.test.mjs",
+    "test": "node --test tests/*.test.js release/competitive-refresh.test.mjs",
     "lint": "eslint .",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "typecheck": "tsc --noEmit",

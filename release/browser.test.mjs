@@ -12,7 +12,7 @@ const base = '/repository-name/';
 const files = (await fs.readdir(dist, { recursive: true, withFileTypes: true }))
   .filter((entry) => !entry.isDirectory())
   .map((entry) => path.relative(dist, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'));
-const allowed = /^(?:index\.html|assets\/(?:LICENSE\.md|NOTICES\.txt|[\w-]+\.(?:js|css)|sprites\/(?:pokemon|items)\/[a-z0-9-]+\.png|favicon-[\w-]+\.svg))$/;
+const allowed = /^(?:index\.html|assets\/(?:LICENSE\.md|NOTICES\.txt|feeds-latest\.json|[\w-]+\.(?:js|css)|sprites\/(?:pokemon|items)\/[a-z0-9-]+\.png|favicon-[\w-]+\.svg))$/;
 assert.ok(
   files.every((name) => allowed.test(name)),
   'Unexpected file in Pages artifact'
@@ -39,7 +39,7 @@ for (const file of files.filter((name) => name.endsWith('.css'))) {
   }
 }
 assert.ok(fonts.length && fonts.every((hash) => hash === allowedFont), 'Unexpected font or missing local font');
-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.md': 'text/plain', '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.md': 'text/plain', '.txt': 'text/plain', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const server = createServer(async (req, res) => {
   const name = (req.url || '').slice(base.length) || 'index.html';
   if (!req.url?.startsWith(base) || !files.includes(name)) {
@@ -235,6 +235,7 @@ try {
     assert.equal(await leagueSelect.inputValue(), '');
     assert.equal(await leagueSelect.locator('option:checked').innerText(), 'CTCL M-D');
     assert.equal(await page.locator('.public-source').count(), 0);
+    await page.locator('#lensSelect').selectOption('smogon');
     assert.ok(await page.evaluate(() => {
       const row = window.DATA_BY_ID.get('Incineroar');
       return row.roles.includes('Fake Out') && row.cf !== 'Unknown' && window.computed.get(row.id)?.balanced > 0 && window.offlineBundle.wikiDex.moves.fakeout;
@@ -244,8 +245,11 @@ try {
     const evidence = page.locator('#inspector [data-evidence-panel]');
     const brief = evidence.getByRole('list', { name: 'Evidence at a glance' });
     await brief.waitFor();
-    assert.match(await brief.innerText(), /Tournament: None verified/);
     assert.match(await brief.innerText(), /Ranked: Historical/);
+    await page.locator('#lensSelect').selectOption('tournament');
+    assert.match(await brief.innerText(), process.env.EXPECT_CURRENT_DATA === 'true'
+      ? /Tournament: (Usage observed|No exact-form sample|0% observed usage)/ : /Tournament: None verified/);
+    assert.doesNotMatch(await brief.innerText(), /Ranked:/);
     const evidenceSize = await evidence.evaluate(el => {
       const visible = [...el.querySelectorAll(':scope > .evidence-brief, :scope > .evidence-sources > summary')];
       return { height: visible.reduce((height, node) => height + node.getBoundingClientRect().height, 0),
@@ -256,12 +260,13 @@ try {
     const sourceDetails = evidence.locator('.evidence-sources');
     assert.equal(await sourceDetails.getAttribute('open'), null);
     await sourceDetails.locator('summary').click();
-    assert.match(await sourceDetails.innerText(), /Limitless.*teams/s);
+    if (process.env.EXPECT_CURRENT_DATA === 'true') assert.match(await sourceDetails.innerText(), /Limitless.*teams/s);
     assert.match(await sourceDetails.innerText(), /not current-format results/);
     await sourceDetails.locator('summary').click();
     if (process.env.EXPECT_CURRENT_DATA === 'true') {
       const dates = [Date.now(), Date.now() - 86_400_000].map((t) => new Date(t).toISOString().slice(0, 10));
-      assert.ok(dates.includes(await page.evaluate(() => window.offlineBundle.config.pageRefresh.generated)), 'Expected a current source date');
+      const actual = await page.evaluate(() => window.offlineBundle.config.competitiveRefresh.inGame);
+      assert.ok(actual.held || dates.includes(actual.generated), 'Expected a fresh sample or an explicitly held last-good date');
     }
     if (width === 1280) {
       const watch = page.locator('#board button[data-watch="Garchomp"]');
@@ -272,7 +277,7 @@ try {
     }
     await boardRow.click();
     if (process.env.EXPECT_CURRENT_DATA === 'true') {
-      const observed = await page.evaluate(() => window.offlineBundle.config.pageRefresh.observations.find(row => row.id === 'garchomp'));
+      const observed = await page.evaluate(() => window.offlineBundle.config.competitiveRefresh.inGame.observations.find(row => row.id === 'garchomp').summaries.move);
       assert.equal(typeof observed.pct, 'number');
     }
     if (width === 1280) {
@@ -300,6 +305,10 @@ try {
         await page.getByRole('tab', { name: 'Data & sources' }).click();
         await page.locator('#settings-panel-data summary').filter({ hasText: 'Source details and credits' }).click();
         assert.match(await page.locator('#daily-public-sample').innerText(), /garchomp/);
+        assert.match(await page.locator('#tournament-feed-status').innerText(), /fully matched teams/);
+        assert.ok(files.includes('assets/feeds-latest.json'));
+        const scored = await page.evaluate(() => window.DATA.some(row => row.c > 0 && Number.isFinite(window.score(row.id, 'balanced'))));
+        assert.ok(scored, 'Current tournament evidence drives actual board scores');
         assert.match(await page.locator('#championsCredit').innerText(), /Pokémon Champions Battle Data/);
       }
       await page.getByRole('tab', { name: 'Leagues' }).click();

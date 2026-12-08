@@ -25,9 +25,9 @@ jobs:
           node-version: '26.13.0'
       - run: npm ci
       - run: npm run lint && npm run check && npm test
-      - name: Build only with current approved evidence
+      - name: Refresh approved feeds or retain last good data
         env:
-          PUBLIC_DATA_APPROVAL: ${{ vars.PUBLIC_DATA_APPROVAL }}
+          PUBLIC_DATA_APPROVAL: ${{ vars.PUBLIC_COMPETITIVE_APPROVAL }}
         run: npm run build:pages -- --mode refresh
       - run: npx --no-install playwright install --with-deps chromium
       - name: Check artifact, desktop and mobile

@@ -351,7 +351,9 @@ export function valueEvidence(row: CompactRow | null | undefined): string {
 
 export function valueStatus(row: CompactRow, computedMap: Map<string, ComputedMetrics>): string {
   const rank = computedMap.get(row.id)?.valueRank ?? null;
-  return rank ? `Verified #${rank} · ${row.cf} · n=${Number(row.ws).toLocaleString()}` : valueEvidence(row);
+  const status = valueEvidence(row);
+  return rank ? `Verified #${rank} · ${row.cf} · n=${Number(row.ws).toLocaleString()}`
+    : status === 'Ranked' ? 'No verified exact-form rank' : status;
 }
 
 export function computeAllScores(
@@ -360,6 +362,7 @@ export function computeAllScores(
   lens: DraftLens,
   tournamentLenses: TournamentLenses | null | undefined,
   activeRegulation = DEFAULT_ACTIVE_REGULATION,
+  publicEvidence = false,
 ): Map<string, ComputedMetrics> {
   const computed = new Map<string, ComputedMetrics>();
   for (const row of rows) {
@@ -383,7 +386,7 @@ export function computeAllScores(
     const { absolute, efficiency, balanced } = computeScoreBundle({
       meta: lm.m,
       performance: lm.p,
-      role: row.r,
+      role: publicEvidence && lens === 'tournament' ? null : row.r,
       cost: row.c,
       weights,
     });
@@ -430,7 +433,7 @@ export function computeAllScores(
     entry.surplus = entry.absolute - tierAvg;
   }
 
-  const ranked = rows
+  const ranked = (publicEvidence ? [] : rows)
     .filter((row) => valueEvidence(row) === 'Ranked' && computed.get(row.id)?.value != null)
     .sort(
       (a, b) =>

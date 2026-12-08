@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { publicProfile } from '../lib/profile.ts';
   import { roleLabel } from '../lib/roleLabel.ts';
   import { SvelteDate, SvelteMap } from 'svelte/reactivity';
   import type { CompactRow, RoleProfileEntry } from '../../shared/types.ts';
@@ -139,13 +140,13 @@
   const rawVpp = $derived(row ? store.scoreFor(row.id, 'value') : null);
   const takeaway = $derived(row ? buildTakeaway(row) : '');
 
-  const lm = $derived(row ? lensMetrics(row, store.draftState.lens, store.tournamentLenses, store.configMeta?.leagueRules?.regulation) : null);
+  const lm = $derived(row ? lensMetrics(row, store.evidenceLens, store.tournamentLenses, store.configMeta?.leagueRules?.regulation) : null);
 
-  const evidenceSources = $derived(row ? sourceMetrics(row, store.draftState.lens, store.tournamentLenses, store.configMeta?.leagueRules?.regulation) : []);
+  const evidenceSources = $derived(row ? sourceMetrics(row, store.evidenceLens, store.tournamentLenses, store.configMeta?.leagueRules?.regulation) : []);
   const evidenceUse = $derived.by(() => {
     const ranked = evidenceSources.find(source => source.source === 'Ranked');
     const tournament = evidenceSources.find(source => source.source === 'Tournament');
-    if (store.draftState.lens === 'combined' && ranked && tournament && tournament.m == null && tournament.p == null) {
+    if (store.evidenceLens === 'combined' && ranked && tournament && tournament.m == null && tournament.p == null) {
       return ranked.m != null || ranked.p != null ? 'Score uses ranked data only.' : 'No verified score data.';
     }
     return '';
@@ -160,8 +161,12 @@
     'Observed tournament usage': 'Usage observed',
     'Measured zero usage': '0% observed usage',
   };
-  const showRanked = $derived(store.draftState.lens !== 'tournament');
-  const showTournament = $derived(store.draftState.lens !== 'smogon');
+  const sampled = $derived((store.configMeta?.competitiveRefresh as import('../../shared/types.ts').PublicCompetitiveRefresh | undefined)?.inGame);
+  const exactSet = $derived(row ? sampled?.observations.find(entry => entry.id === row?.sd) : undefined);
+  const setLabels: Record<string,string> = {move:'Move',held_item:'Item',ability:'Ability',
+    stat_alignment:'Nature',stat_points:'Stat points',teammate:'Teammate'};
+  const showRanked = $derived(store.evidenceLens !== 'tournament');
+  const showTournament = $derived(store.evidenceLens !== 'smogon');
   const tournamentSources = $derived([
     ['Limitless', store.tournamentLenses?.limitless],
     ['Pokédata', store.tournamentLenses?.pokedata],
@@ -173,7 +178,7 @@
     return [
       { label: 'Meta', val: lm.m },
       { label: 'Win', val: lm.p },
-      { label: 'Role', val: row.r },
+      { label: 'Role', val: publicProfile && store.evidenceLens === 'tournament' ? null : row.r },
       { label: 'Eff.', val: eff },
     ].filter((b): b is { label: string; val: number } =>
       b.val != null && Number.isFinite(Number(b.val))
@@ -454,16 +459,23 @@
           <div class="k">Value vs tier</div>
           <div class="v">{surplusBadge}</div>
         </div>
+        {#if publicProfile && store.evidenceLens === 'tournament'}
+        <div class="detail-cell" title={lm?.evidenceNote}>
+          <div class="k">Tournament evidence</div>
+          <div class="v">{lm?.u != null ? 'Registrations observed' : 'No exact-form sample'}</div>
+        </div>
+        {:else}
         <div class="detail-cell">
-          <div class="k">Ranked value evidence</div>
+          <div class="k">{publicProfile ? 'Historical value evidence' : 'Ranked value evidence'}</div>
           <div class="v">{valueStatus(row, store.computed)}</div>
         </div>
-        <div class="detail-cell" title="Confidence reflects ranked sample size and usage reliability">
-          <div class="k">Confidence</div>
+        <div class="detail-cell" title="Confidence reflects the archived ranked sample size and usage reliability">
+          <div class="k">{publicProfile ? 'Historical confidence' : 'Confidence'}</div>
           <div class="v">
             {confLabel} ({row.cf || 'Unknown'}){row.sb && row.sb !== 'none' ? ` · ${row.sb}` : ''}
           </div>
         </div>
+        {/if}
         <PokemonUsageStats {row} />
         <div class="detail-cell">
           <div class="k">Required item</div>
@@ -471,6 +483,18 @@
         </div>
       </div>
 
+      {#if exactSet && sampled}
+        <details class="evidence-panel" data-in-game-set>
+          <summary>In-game set sample · {sampled.generated}{sampled.held ? ' (last good)' : ''}</summary>
+          <p class="muted">Most common per category, not one set or a win rate. Battle data provided by
+            <a href="https://championsbattledata.com/">Pokémon Champions Battle Data</a>.</p>
+          <dl class="detail-grid">
+            {#each Object.entries(exactSet.summaries) as [kind, entry] (kind)}
+              <div class="detail-cell"><dt class="k">{setLabels[kind]}</dt><dd class="v">{entry.name} · {entry.pct}%</dd></div>
+            {/each}
+          </dl>
+        </details>
+      {/if}
       <TypingCoverage {row} wikiDex={store.wikiDex} {showRanked} />
 
       {#if row.patch}

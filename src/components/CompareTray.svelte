@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { publicProfile } from '../lib/profile.ts';
   import { roleLabel } from '../lib/roleLabel.ts';
   import type { DraftLens } from '../../shared/types.ts';
   import { tick } from 'svelte';
@@ -122,8 +123,8 @@
   const learned = $derived(rows.map(row => { const pool = championsLearnset(row); return pool ? new Set(pool) : undefined; }));
   const defenses = $derived(rows.map(row => defenseCoverage(typesOf(row))));
   const offenses = $derived(rows.map(row => buildAttackCoverage(row)));
-  const sources = $derived(rows.map(row => sourceMetrics(row, store.draftState.lens, store.tournamentLenses, store.configMeta?.leagueRules?.regulation)));
-  const sourceNames = $derived(store.draftState.lens === 'combined' ? ['Tournament', 'Ranked'] : store.draftState.lens === 'smogon' ? ['Ranked'] : ['Tournament']);
+  const sources = $derived(rows.map(row => sourceMetrics(row, store.evidenceLens, store.tournamentLenses, store.configMeta?.leagueRules?.regulation)));
+  const sourceNames = $derived(store.evidenceLens === 'combined' ? ['Tournament', 'Ranked'] : store.evidenceLens === 'smogon' ? ['Ranked'] : ['Tournament']);
   const read = (label: string, fn: (row: CompactRow, index: number) => Cell): Metric => ({ label, cells: rows.map(fn) });
   const readRole = (name: string, fn: (row: CompactRow, index: number) => Cell): Metric => ({ ...read(name, fn), displayLabel: roleLabel(name) });
   const numeric = (label: string, fn: (i: number) => number | null, bar = false): Metric => read(label, (_,i) => {
@@ -250,10 +251,10 @@
     {:else if viewId === 'evidence'}
       <div class="context">
         <label class="ref-label">Data source
-          <select class="input" value={store.draftState.lens || 'combined'} onchange={e => store.setLens(e.currentTarget.value as DraftLens)}>
-            <option value="combined">Both</option>
-            <option value="tournament">Tournament only</option>
-            <option value="smogon">Ranked only</option>
+          <select class="input" value={store.evidenceLens || 'combined'} onchange={e => store.setLens(e.currentTarget.value as DraftLens)}>
+            {#if !publicProfile}<option value="combined">Both</option>{/if}
+            <option value="tournament">{publicProfile ? 'Current tournament' : 'Tournament only'}</option>
+            <option value="smogon">{publicProfile ? 'Historical reference' : 'Ranked only'}</option>
           </select>
         </label>
         <span>Also applies to the Draft Board.</span>

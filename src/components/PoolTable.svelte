@@ -73,11 +73,11 @@
   );
   // A typed query is an explicit lookup, so Unknown-tier matches join the board instead of hiding on the shelf.
   const searching = $derived(searchClauses.some(c => c.kind !== 'sort' && c.kind !== 'incomplete'));
-  const unknownRows = $derived(store.sortedFilteredRows.filter(r => r.cf === 'Unknown' && !mdPending(r)));
+  const unknownRows = $derived(store.sortedFilteredRows.filter(r => r.cf === 'Unknown' && !mdPending(r) && store.scoreFor(r.id, 'absolute') == null));
   const rankedRows = $derived(
     explicitUnknown || searching
       ? store.sortedFilteredRows
-      : store.sortedFilteredRows.filter(r => r.cf !== 'Unknown' || mdPending(r))
+      : store.sortedFilteredRows.filter(r => r.cf !== 'Unknown' || mdPending(r) || store.scoreFor(r.id, 'absolute') != null)
   );
   const allRows = $derived(
     f.hideMdPending ? rankedRows.filter(r => !mdPending(r)) : rankedRows
@@ -684,7 +684,7 @@
 {#if explicitUnknown || !searching}
 <details id="unknownShelf" class="unknown-shelf">
   <summary>
-    Unknown tier — excluded from ranking (<span id="unknownShelfCount">{allLegalUnknown.length}</span>)
+    No rating in this source (<span id="unknownShelfCount">{allLegalUnknown.length}</span>)
   </summary>
   <div id="unknownShelfList" class="unknown-shelf-list">
     {#if allLegalUnknown.length}
