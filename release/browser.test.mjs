@@ -488,7 +488,7 @@ try {
       ['Indeedee','Indeedee-F']);
     await page.close();
   }
-  for (const width of [2048, 1024, 390]) {
+  for (const width of [2048, 1024, 390, 320]) {
     const page = await browser.newPage({ viewport: { width, height: 940 } });
     await page.goto(origin + base);
     await page.waitForFunction(() => window.DATA?.length === 374);
@@ -516,7 +516,7 @@ try {
     assert.match(await active.innerText(), /Coach 8 With A Longer Name.*On the clock/s);
     assert.match(await page.locator('#currentPick').innerText(), /Round 2.*Pick 9 of 80/);
     assert.equal(await grid.locator('details[open]').count(), 0);
-    if (width === 390) {
+    if (width <= 390) {
       assert.ok(await grid.evaluate((el) => el.scrollWidth > el.clientWidth));
       await page.getByRole('button', { name: 'Find Coach 8 With A Longer Name' }).click();
       await page.waitForFunction(() => {
@@ -533,14 +533,14 @@ try {
       await page.locator('#scoutingSection').screenshot({ path: path.join(process.env.VGC_POLISH_SCREENSHOTS, 'ctcl-live-' + width + '.png') });
     }
 
-    await active.locator('.scout-detail').filter({ hasText: 'Roster & roles' }).locator('summary').first().click();
+    await active.locator('.scout-roster > summary').click();
     const activeRoster = active.getByRole('list', { name: 'Roster', exact: true });
     assert.match(await activeRoster.innerText(), /Raichu-Mega-Y/);
     const acquisitionCost = await page.evaluate(() => window.DATA_BY_ID.get('Raichu-Mega-Y').c + 1);
     assert.equal(await activeRoster.locator('.roster-cost').innerText(), acquisitionCost + ' pts');
     assert.equal(await active.locator('.scout-pick-budget').innerText(), ((115 - acquisitionCost) / 9).toFixed(1));
     assert.ok(await activeRoster.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-    assert.ok(await activeRoster.locator('.roster-line strong').evaluate(el => {
+    assert.ok(await activeRoster.locator('.roster-member strong').evaluate(el => {
       const text = document.createRange();
       text.selectNodeContents(el);
       return new Set([...text.getClientRects()].map(rect => Math.round(rect.top))).size <= 2;
@@ -569,15 +569,12 @@ try {
     assert.match(await active.innerText(), /remaining points can buy/);
     if (width === 2048) {
       const incin = grid.locator('[data-coach="coach-1"]');
-      await incin.locator('.scout-detail').filter({ hasText: 'Roster & roles' }).locator('summary').first().click();
+      await incin.locator('.scout-roster > summary').click();
       const incinRoster = incin.getByRole('list', {name:'Roster', exact:true});
       assert.equal(await incinRoster.locator('img').count(),1);
-      assert.match(await incinRoster.getByRole('list', {name:'Strong observed roles for Incineroar'}).innerText(), /Fake Out/);
-      const other = incinRoster.getByRole('button', {name:'More roles for Incineroar'});
-      assert.equal(await other.getAttribute('aria-expanded'),'false');
-      assert.equal(await incinRoster.getByRole('list', {name:'Less supported roles for Incineroar'}).count(),0);
-      await other.click();
-      assert.match(await incinRoster.getByRole('list', {name:'Less supported roles for Incineroar'}).innerText(), /\d+\/\d+|Capability only/);
+      assert.equal(await incinRoster.getByRole('button').count(), 0);
+      assert.equal(await incinRoster.getByRole('list').count(), 0);
+      assert.equal(await incin.locator('.scout-roster > summary').textContent(), 'Roster');
       await incin.locator('.scout-odds > summary').click();
       await incin.getByRole('list', {name:'Most likely next picks'}).waitFor();
       await incin.getByText('How these odds work',{exact:true}).click();
@@ -591,7 +588,7 @@ try {
     const garchompCost = await page.evaluate(() => window.DATA_BY_ID.get('Garchomp').c);
     assert.equal(await grid.locator('[data-coach="coach-7"] .scout-pick-budget').innerText(),
       ((115 - acquisitionCost - garchompCost) / 8).toFixed(1));
-    if (width === 390) {
+    if (width <= 390) {
       await page.evaluate(() => {
         const draft = window.defaultState();
         const coaches = [{id:'full',name:'Ten-Pick Coach'},{id:'next',name:'Next Coach'}];
@@ -602,17 +599,67 @@ try {
         })};
       });
       const full=grid.locator('[data-coach="full"]');
-      await full.locator('.scout-detail').filter({hasText:'Roster & roles'}).locator('summary').first().click();
+      await full.locator('.scout-roster > summary').click();
       const list=full.getByRole('list',{name:'Roster',exact:true});
       assert.equal(await list.locator('li.roster-member').count(),10);
       assert.equal(await list.locator('.roster-cost').count(),10);
       assert.equal(await full.locator('.scout-pick-budget').innerText(),'—');
       assert.equal(await grid.locator('[data-coach="next"] .scout-pick-budget').innerText(),'11.5');
       assert.equal(await list.locator('img').count(),10);
-      assert.equal(await list.locator('.more-trigger[aria-expanded=true]').count(),0);
+      assert.equal(await list.getByRole('button').count(), 0);
+      assert.equal(await list.getByRole('list').count(), 0);
+      assert.ok(await list.locator('.roster-member').evaluateAll((rows) => {
+        const first = rows[0].getBoundingClientRect();
+        return rows.every((row) => {
+          const box = row.getBoundingClientRect();
+          return Math.abs(box.height - first.height) < 0.5 && Math.abs(box.width - first.width) < 0.5 &&
+            row.scrollWidth <= row.clientWidth + 1;
+        });
+      }), 'A full roster has uniform rows and stays within the card');
       assert.ok(await full.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       if (process.env.VGC_POLISH_SCREENSHOTS)
-        await full.screenshot({path:path.join(process.env.VGC_POLISH_SCREENSHOTS,'ctcl-ten-roster-390.png')});
+        await full.screenshot({path:path.join(process.env.VGC_POLISH_SCREENSHOTS,'ctcl-ten-roster-' + width + '.png')});
+    }
+
+    if (width === 2048) {
+      await page.evaluate(() => {
+        const coaches = Array.from({length: 16}, (_, i) => ({
+          id: 'layout-' + i, name: i % 2 ? 'Coach With An Extra Long Display Name ' + i : 'Coach ' + i
+        }));
+        const ids = ['Heatran', 'Rillaboom', 'Primarina', 'Pikachu', 'Garchomp-Mega-Z', 'Basculegion-F',
+          'Raichu-Mega-Y', 'Mega Tatsugiri', 'Latios', 'Vanilluxe', 'Scrafty', 'Rotom-Wash',
+          'Gallade', 'Golurk-Mega', 'Excadrill', 'Regice', 'Regieleki', 'Gholdengo', 'Scizor', 'Aurorus'];
+        const picks = ids.map((id, i) => {
+          const row = window.DATA_BY_ID.get(id);
+          const coach = coaches[i < 16 ? i : 31 - i];
+          return {round: i < 16 ? 1 : 2, coachId: coach.id, pokemonId: id, species: row.s, cost: row.c};
+        });
+        window.state = {...window.defaultState(), mode: 'live', userIndex: 0, coaches, picks};
+      });
+      await grid.locator('article').last().waitFor();
+      const summaries = await grid.locator('.scout-roster > summary').all();
+      assert.equal(summaries.length, 16);
+      for (const summary of summaries) await summary.click();
+      assert.ok(await grid.locator('.roster-member').evaluateAll((rows) => {
+        const height = rows[0].getBoundingClientRect().height;
+        return rows.length === 20 && rows.every((row) =>
+          Math.abs(row.getBoundingClientRect().height - height) < 0.5 &&
+          !!row.querySelector('img') && !!row.querySelector('.roster-cost'));
+      }), 'Short and long Pokémon names occupy the same height in a 16-coach league');
+      const bands = await grid.locator('article').evaluateAll((cards) => {
+        const bands = new Map();
+        for (const card of cards) {
+          const top = Math.round(card.getBoundingClientRect().top);
+          const rowTop = card.querySelector('.roster-member').getBoundingClientRect().top;
+          if (bands.has(top) && Math.abs(rowTop - bands.get(top)) > 0.5) return false;
+          bands.set(top, rowTop);
+        }
+        return true;
+      });
+      assert.ok(bands, 'Coach names and latest picks do not push roster rows out of alignment');
+      if (process.env.VGC_POLISH_SCREENSHOTS) {
+        await grid.screenshot({path: path.join(process.env.VGC_POLISH_SCREENSHOTS,'uniform-16-coach-rosters.png')});
+      }
     }
 
     await page.close();

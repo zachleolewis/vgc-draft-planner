@@ -5,7 +5,6 @@ import { roleEvidenceShare } from './roleEvidenceDisplay.ts';
 
 export const COACH_ROLE_MIN_SAMPLE = 10;
 export const COACH_ROLE_STRONG_PCT = 50;
-export const DEFAULT_ROLE_PREVIEW = 1;
 
 export function coachRoles(row: Pick<CompactRow, 'rp' | 'ec' | 'roles'> | null) {
   const seen = new Set<string>();

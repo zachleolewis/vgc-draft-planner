@@ -293,7 +293,7 @@
         tabindex="-1" data-coach={card.coach.id}>
         <header class="scout-head">
           <span class="scout-seat" title="Draft seat">#{card.index + 1}</span>
-          <h3>{card.coach.name}</h3>
+          <h3 title={card.coach.name}>{card.coach.name}</h3>
         </header>
         <div class="scout-turn">
           {#if card.onClock}
@@ -320,14 +320,14 @@
         <div class="scout-last">
           {#if card.last}
             <SpriteIcon row={card.last} compact lazy />
-            <div><span>Latest pick</span><strong>{card.last.n}</strong></div>
+            <div class="scout-last-label"><span>Latest pick</span><strong title={card.last.n}>{card.last.n}</strong></div>
           {:else}
             <span>No picks yet</span>
           {/if}
         </div>
         {#if card.ids.length}
-          <details class="scout-detail">
-            <summary aria-label={'Roster and roles for ' + card.coach.name}>Roster &amp; roles</summary>
+          <details class="scout-detail scout-roster">
+            <summary aria-label={'Roster for ' + card.coach.name}>Roster</summary>
             <CoachRoster ids={card.ids} />
           </details>
         {/if}

@@ -1349,7 +1349,13 @@ summary {
   min-width: 0;
   color: var(--text);
 }
-.scout-head h3 { font-size: var(--fs-md); }
+.scout-head h3 {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-md);
+}
 .scout-seat { flex: none; color: var(--muted); font-size: var(--fs-xs); }
 .scout-turn {
   display: flex;
@@ -1383,7 +1389,15 @@ summary {
   margin-top: .32rem;
 }
 .scout-last { --scout-icon-size: 2rem; }
-.scout-last strong { display: block; color: var(--text); font-size: var(--fs-sm); }
+.scout-last-label { min-inline-size: 0; }
+.scout-last strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
 .scout-detail { margin-top: .3rem; border-top: 1px solid var(--line); }
 .scout-detail summary { padding-block: .38rem .1rem; color: var(--accent2); cursor: pointer; font-size: var(--fs-sm); }
 .scout-odds summary { color: var(--muted); }
