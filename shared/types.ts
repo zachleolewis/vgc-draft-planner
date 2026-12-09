@@ -199,7 +199,14 @@ export interface WikiDex {
   items: Record<string, WikiItem>;
 }
 
+export type EvidencePeriod = "current" | "archive";
+export interface RankedPositions {
+  season: string; total: number; positions: Record<string, number>; checkedAt: string; providerUpdatedAt?: string | null; held: boolean;
+}
 export interface PublicCompetitiveRefresh {
+  ranked?: Record<EvidencePeriod, RankedPositions | null>;
+  archiveTournament?: { checkedAt: string; latestEvent: string; events: number; teams: number; held: boolean } | null;
+  archiveLenses?: TournamentLenses | null;
   historical: string;
   tournament: { checkedAt: string; latestEvent: string; teams: number; events: number; held: boolean } | null;
   inGame: { generated: string; season: string; held: boolean;
@@ -445,6 +452,7 @@ export interface DraftState {
   mode: DraftMode;
   liveLeagueRules?: LiveLeagueRules;
   lens: DraftLens;
+  evidencePeriod?: EvidencePeriod;
   coaches: Coach[];
   userIndex: number;
   picks: PickRecord[];
@@ -492,6 +500,8 @@ export interface ComputedMetrics {
 }
 
 export interface LensMetrics {
+  rank?: number | null;
+  rankTotal?: number | null;
   u: number | null;
   w: number | null;
   ws: number | null;

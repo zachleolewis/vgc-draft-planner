@@ -4,8 +4,6 @@
   import { SvelteDate, SvelteMap } from 'svelte/reactivity';
   import type { CompactRow, RoleProfileEntry } from '../../shared/types.ts';
   import {
-    lensMetrics,
-    sourceMetrics,
     roleProfileOf,
     typesOf,
     valueStatus,
@@ -140,14 +138,17 @@
   const rawVpp = $derived(row ? store.scoreFor(row.id, 'value') : null);
   const takeaway = $derived(row ? buildTakeaway(row) : '');
 
-  const lm = $derived(row ? lensMetrics(row, store.evidenceLens, store.tournamentLenses, store.configMeta?.leagueRules?.regulation) : null);
+  const lm = $derived(row ? store.rankingMetric(row) : null);
 
-  const evidenceSources = $derived(row ? sourceMetrics(row, store.evidenceLens, store.tournamentLenses, store.configMeta?.leagueRules?.regulation) : []);
+  const evidenceSources = $derived(row ? store.rankingSources(row) : []);
   const evidenceUse = $derived.by(() => {
     const ranked = evidenceSources.find(source => source.source === 'Ranked');
     const tournament = evidenceSources.find(source => source.source === 'Tournament');
     if (store.evidenceLens === 'combined' && ranked && tournament && tournament.m == null && tournament.p == null) {
       return ranked.m != null || ranked.p != null ? 'Score uses ranked data only.' : 'No verified score data.';
+    }
+    if (store.evidenceLens === 'combined' && ranked && tournament && ranked.m == null && tournament.m != null) {
+      return 'Score uses tournament data only.';
     }
     return '';
   });
@@ -165,11 +166,11 @@
   const exactSet = $derived(row ? sampled?.observations.find(entry => entry.id === row?.sd) : undefined);
   const setLabels: Record<string,string> = {move:'Move',held_item:'Item',ability:'Ability',
     stat_alignment:'Nature',stat_points:'Stat points',teammate:'Teammate'};
-  const showRanked = $derived(store.evidenceLens !== 'tournament');
+  const showRanked = $derived(publicProfile || store.evidenceLens !== 'tournament');
   const showTournament = $derived(store.evidenceLens !== 'smogon');
   const tournamentSources = $derived([
-    ['Limitless', store.tournamentLenses?.limitless],
-    ['Pokédata', store.tournamentLenses?.pokedata],
+    ['Limitless', store.selectedTournaments?.limitless],
+    ['Pokédata', store.selectedTournaments?.pokedata],
   ] as const);
 
   const scoreBars = $derived.by(() => {
@@ -178,7 +179,7 @@
     return [
       { label: 'Meta', val: lm.m },
       { label: 'Win', val: lm.p },
-      { label: 'Role', val: publicProfile && store.evidenceLens === 'tournament' ? null : row.r },
+      { label: 'Role', val: publicProfile ? null : row.r },
       { label: 'Eff.', val: eff },
     ].filter((b): b is { label: string; val: number } =>
       b.val != null && Number.isFinite(Number(b.val))
@@ -459,10 +460,10 @@
           <div class="k">Value vs tier</div>
           <div class="v">{surplusBadge}</div>
         </div>
-        {#if publicProfile && store.evidenceLens === 'tournament'}
+        {#if publicProfile}
         <div class="detail-cell" title={lm?.evidenceNote}>
-          <div class="k">Tournament evidence</div>
-          <div class="v">{lm?.u != null ? 'Registrations observed' : 'No exact-form sample'}</div>
+          <div class="k">Scoring evidence</div>
+          <div class="v">{balancedScore == null ? 'Unscored' : lm?.evidenceStatus ?? 'Observed'}</div>
         </div>
         {:else}
         <div class="detail-cell">
@@ -592,7 +593,7 @@
               {#if showTournament}
                 <p>Team usage and set results only. Historical or unverified events are not current-format results.</p>
                 {#if tournamentSources.some(([, snapshot]) => snapshot)}
-                  <p><strong>Stored snapshots</strong> (may be historical)</p>
+                  <p><strong>Tournament sample for the selected format</strong></p>
                   <ul>
                     {#each tournamentSources as [name, snapshot] (name)}
                       {#if snapshot}
@@ -602,7 +603,7 @@
                   </ul>
                 {/if}
               {/if}
-              {#if showRanked}<p>Ranked usage and win rates may use different snapshots.</p>{/if}
+              {#if publicProfile}<p>Archived set details below are separate from the selected score evidence.</p>{:else if showRanked}<p>Ranked usage and win rates may use different snapshots.</p>{/if}
             </details>
           {/if}
           {#if showRanked && hasEvidenceBlocks}

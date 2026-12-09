@@ -9,6 +9,7 @@
   "scripts": {
     "build:pages": "vite build --config release/vite.config.mjs",
     "build": "npm run build:pages",
+    "pilot:ranked": "node scripts/ranked-pilot.mjs",
     "test:pages": "node --test release/competitive-refresh.test.mjs && node release/browser.test.mjs",
     "test": "node --test tests/*.test.js release/competitive-refresh.test.mjs",
     "lint": "eslint .",

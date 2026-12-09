@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { publicProfile } from '../lib/profile.ts';
   import SpriteIcon from './SpriteIcon.svelte';
   import CoachRoster from './CoachRoster.svelte';
   import CoachPickOdds from './CoachPickOdds.svelte';
   import type { Snippet } from 'svelte';
-  import type { DraftLens } from '../../shared/types.ts';
+  import EvidenceControls from './EvidenceControls.svelte';
   import { store } from '../lib/state.svelte.ts';
 
   let { board, tabs, canGoBack, canGoForward, onBack, onForward }: {
@@ -210,21 +209,7 @@
     >
       Big Board
     </button>
-    <label class="source-control" for="lensSelect">
-      <span>Data source</span>
-      <select
-        id="lensSelect"
-        class="btn small lens-select"
-        aria-label="Data source"
-        title="Switch competitive data source"
-        value={store.evidenceLens || 'combined'}
-        onchange={(e) => store.setLens(e.currentTarget.value as DraftLens)}
-      >
-        {#if !publicProfile}<option value="combined">Both sources</option>{/if}
-        <option value="tournament">{publicProfile ? 'Tournament' : 'Tournament only'}</option>
-        <option value="smogon">{publicProfile ? 'Historical' : 'Ranked only'}</option>
-      </select>
-    </label>
+    <div class="source-control"><EvidenceControls compact /></div>
     <button
       class="btn small"
       id="settingsBtn"
@@ -391,7 +376,6 @@
     align-items: center;
     max-inline-size: 100%;
   }
-  .lens-select { width: auto; min-inline-size: 0; }
   .navigation-history {
     display: flex;
     flex: none;
@@ -418,7 +402,6 @@
     }
     .header-identity :is(.status-pill, .league-select), .header-actions .btn { font-size: inherit; }
     .league-select { inline-size: 10.5rem; }
-    .source-control > span { display: none; }
   }
   @media (max-width: 760px) {
     .topbar { display: contents; }

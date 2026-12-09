@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => ({
       async load(id) {
         if (id !== '\0public-catalog') return;
         const feeds = mode === 'refresh' ? await refreshCompetitive({
-          consent: process.env.PUBLIC_DATA_APPROVAL, rows: buildCatalog().data,
+          consent: process.env.PUBLIC_DATA_APPROVAL, rankedConsent: process.env.PUBLIC_RANKED_APPROVAL, rows: buildCatalog().data,
         }) : null;
         if (feeds) {
           const { warnings, ...publicData } = feeds;

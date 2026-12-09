@@ -9,6 +9,8 @@ import type {
   ComputedMetrics,
   DraftFlowOption,
   DraftLens,
+  EvidencePeriod,
+  PublicCompetitiveRefresh,
   DraftState,
   DraftWeights,
   FilterState,
@@ -22,11 +24,14 @@ import type {
 import {
   DEFAULT_ROLE_NEEDS,
   computeAllScores,
+  lensMetrics,
+  sourceMetrics,
   legal,
   mdPending,
   requiredItemFallback,
   rolesOf,
 } from '../../shared/scoring.ts';
+import { publicRanking } from '../../shared/rankingEvidence.ts';
 import { normalizeTheme, readTheme, writeTheme, readSpriteTheme, writeSpriteTheme, type ThemePreference, type SpriteTheme } from './appearance.ts';
 import { draftClaim, ownershipFields, rosterClaim } from './draftOwnership.ts';
 import { pinnedRules, replayOwnership, previewTransaction, stabilizeTransactions, type Operation } from './rosterLedger.ts';
@@ -257,11 +262,24 @@ const bigBoardRoles = $derived([...new Set([...defaultRoles, ...allRoles])]);
 
 const dataById = $derived.by(() => new Map(data.map((r) => [r.id, r])));
 
-const evidenceLens = $derived(publicProfile
-  ? (draftState.lens === 'smogon' ? 'smogon' : 'tournament')
-  : draftState.lens);
-const computed = $derived.by(() => computeAllScores(data, draftState.weights, evidenceLens,
-  tournamentLenses, configMeta?.leagueRules?.regulation, publicProfile));
+const evidencePeriod = $derived(draftState.evidencePeriod ?? (draftState.lens === 'smogon' ? 'archive' : 'current'));
+const evidenceLens = $derived(publicProfile && (draftState.lens === 'pokedata' || draftState.lens === 'limitless')
+  ? 'tournament' : draftState.lens);
+const publicEvidenceView = $derived(publicProfile ? publicRanking(rawData,
+  configMeta?.competitiveRefresh as PublicCompetitiveRefresh | undefined,tournamentLenses,evidencePeriod) : null);
+function rankingMetric(row: CompactRow) {
+  return publicEvidenceView?.metrics(row,evidenceLens) ??
+    lensMetrics(row,evidenceLens,tournamentLenses,configMeta?.leagueRules?.regulation);
+}
+function rankingSources(row: CompactRow) {
+  return publicEvidenceView?.sources(row,evidenceLens) ??
+    sourceMetrics(row,evidenceLens,tournamentLenses,configMeta?.leagueRules?.regulation);
+}
+function scoresForWeights(weights: DraftWeights) {
+  return computeAllScores(data,weights,evidenceLens,tournamentLenses,configMeta?.leagueRules?.regulation,
+    publicProfile,publicProfile ? rankingMetric : undefined);
+}
+const computed = $derived.by(() => scoresForWeights(draftState.weights));
 
 const roleShortlistedIds = $derived(new Set(Object.values(draftState.roleChains).flat()));
 const pickedIds = $derived.by(() => new Set(draftState.picks.map((p) => p.pokemonId)));
@@ -1240,8 +1258,15 @@ export function setLens(lens: DraftLens): void {
   persistState();
 }
 
+export function setEvidencePeriod(period: EvidencePeriod): void {
+  draftState.evidencePeriod = period;
+  persistState();
+}
 export function setWeight(key: keyof DraftWeights, value: number): void {
-  draftState.weights = { ...draftState.weights, [key]: value };
+  if (Number.isFinite(value)) setWeights({...draftState.weights,[key]:Math.max(0,Math.min(100,value))});
+}
+export function setWeights(weights: DraftWeights): void {
+  draftState.weights = {...weights};
   persistState();
 }
 
@@ -1443,6 +1468,14 @@ export const store = {
   },
   loadWikiDex,
   get evidenceLens() { return evidenceLens; },
+  get evidencePeriod() { return evidencePeriod; },
+  get publicEvidenceView() { return publicEvidenceView; },
+  get selectedTournaments() { return publicEvidenceView ? publicEvidenceView.tournaments : tournamentLenses; },
+  rankingMetric,
+  rankingSources,
+  scoresForWeights,
+  setEvidencePeriod,
+  setWeights,
   get tournamentLenses() {
     return tournamentLenses;
   },

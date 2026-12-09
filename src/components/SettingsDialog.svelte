@@ -12,7 +12,7 @@
     type Replacement,
   } from '../lib/draftRecovery.ts';
   import ReplacementReview from './ReplacementReview.svelte';
-  import type { DraftWeights } from '../../shared/types.ts';
+  import ScoringSettings from './ScoringSettings.svelte';
   import { legal } from '../../shared/scoring.ts';
   import { safeWebUrl } from '../lib/live.ts';
   import PokemonThemePicker from './PokemonThemePicker.svelte';
@@ -23,13 +23,6 @@
   import NotesPanel from './NotesPanel.svelte';
 
   let { onResetLayout }: { onResetLayout: () => void } = $props();
-
-  const WEIGHT_DEFS: ReadonlyArray<{ key: keyof DraftWeights; label: string; max: number }> = [
-    { key: 'meta', label: 'Meta / usage', max: 70 },
-    { key: 'performance', label: 'Performance / win rate', max: 70 },
-    { key: 'role', label: 'Catalog role utility', max: 70 },
-    { key: 'absolute', label: 'Absolute value vs efficiency', max: 100 },
-  ];
 
   const SECTIONS = [
     { id: 'roles', label: 'Roles' },
@@ -436,34 +429,7 @@
 
     <div id="settings-panel-scoring" role="tabpanel" aria-labelledby="settings-tab-scoring"
       tabindex="0" hidden={section !== 'scoring'}>
-      <div class="settings-intro">
-        <h2>Ranking weights</h2>
-        <p>Choose scoring weights.</p>
-      </div>
-      <div id="weightControls" class="settings-card weights-card">
-        {#each WEIGHT_DEFS as def (def.key)}
-          <div class="slider-row">
-            <label for="weight-{def.key}">
-              <span>{def.label}</span>
-              <span id="weight-{def.key}-value">
-                {store.draftState.weights[def.key]}{def.key === 'absolute' ? '%' : ''}
-              </span>
-            </label>
-            <input
-              id="weight-{def.key}"
-              data-weight={def.key}
-              type="range"
-              min="0"
-              max={def.max}
-              value={store.draftState.weights[def.key]}
-              oninput={e => store.setWeight(def.key, Number(e.currentTarget.value))}
-            />
-          </div>
-        {/each}
-      </div>
-      <p class="help reading-note ui-note">
-        Weights scale proportionally. Balance score vs value per point. Verified value: A/B/B- and ≥1,000 win-rate observations.
-      </p>
+      {#if section === "scoring"}<ScoringSettings />{/if}
     </div>
 
     <div id="settings-panel-data" role="tabpanel" aria-labelledby="settings-tab-data"
@@ -511,7 +477,8 @@
                 {competitive.inGame.held ? 'Refresh failed; showing last good data.' : ''}
               {:else}In-game sample unavailable.{/if}
             </p>
-            <p class="help">Historical reference: {competitive.historical}. Not blended with current tournament scores.</p>
+            <p class="help">Past M-C is separate from M-D. It uses the M8 ranked season and {competitive.archiveTournament?.events ?? 0} verified November tournament(s). In-game set samples and the frozen catalog ({competitive.historical}) do not score.</p>
+            <p class="help">Ranked ladder positions provided by <a href="https://championsbattledata.com/api_guide">Pokémon Champions Battle Data</a>. No ranked win rates or Mega-form placement estimates.</p>
           {/if}
           {#if championsCredit}
             <p id="championsCredit" class="help">
@@ -779,14 +746,12 @@
   .theme-preview i + i + i { background: var(--sel); }
   @media (min-width: 900px) {
     .settings-body [role="tabpanel"]:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
-    .settings-intro, .weights-card, .reading-note, .theme-picker, #settings-panel-roles .settings-card { grid-column: 1 / -1; }
+    .settings-intro, .theme-picker, #settings-panel-roles .settings-card, #settings-panel-scoring > :global(.rank-workbench) { grid-column: 1 / -1; }
     .settings-body .settings-card, .settings-intro { margin-bottom: 0; }
   }
   #settings-panel-appearance [role='status']:empty { display: none; }
   .settings-card :global(#planRoles > h3) { margin-top: 0; }
   .settings-card :global(#planningNotes) { width: 100%; min-height: 112px; resize: vertical; }
-  .weights-card { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; }
-  .reading-note { max-width: 64ch; }
   .snapshot-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
@@ -808,7 +773,6 @@
   .saved-plans-list { align-items: center; margin-top: 9px; }
   #planDiffResult:not(:empty) { margin-top: 9px; overflow-wrap: anywhere; }
   @media (max-width: 550px) {
-    .weights-card { grid-template-columns: minmax(0, 1fr); }
     .settings-tabs { gap: 2px; }
     .settings-tabs button { padding-inline: 6px; font-size: 0.85rem; }
   }

@@ -217,8 +217,7 @@ export function computeScoreBundle({
     acc += role * w;
     total += w;
   }
-  const hasAny = meta != null || performance != null || role != null;
-  const rawAbsolute = total > 0 ? acc / total : hasAny ? 0 : null;
+  const rawAbsolute = total > 0 ? acc / total : null;
   const absolute = rawAbsolute != null ? rawAbsolute * uncertaintyDiscount : null;
   const safeAbs = absolute == null ? null : Math.max(0, absolute);
   const efficiency =
@@ -363,14 +362,19 @@ export function computeAllScores(
   tournamentLenses: TournamentLenses | null | undefined,
   activeRegulation = DEFAULT_ACTIVE_REGULATION,
   publicEvidence = false,
+  readMetrics?: (row: CompactRow) => LensMetrics,
 ): Map<string, ComputedMetrics> {
   const computed = new Map<string, ComputedMetrics>();
+  const priced = publicEvidence ? rows.filter(r=>legal(r)&&r.c!=null&&Number.isFinite(r.c)&&r.c>0)
+    .map(r=>r.c!).sort((a,b)=>a-b) : [];
+  const mid=(priced.length-1)/2;
+  const medianCost=priced.length ? (priced[Math.floor(mid)]+priced[Math.ceil(mid)])/2 : null;
   for (const row of rows) {
-    const lm = lensMetrics(row, lens, tournamentLenses, activeRegulation);
+    const lm = readMetrics?.(row) ?? lensMetrics(row, lens, tournamentLenses, activeRegulation);
     const hasTournamentEvidence = lens !== 'smogon' &&
       (lm.evidenceStatus === 'Measured zero usage' || lm.evidenceStatus === 'Observed tournament usage');
     const hasLensSignal = lm.m != null || lm.p != null;
-    if ((!scored(row) && !hasTournamentEvidence) || !hasLensSignal) {
+    if ((!publicEvidence && !scored(row) && !hasTournamentEvidence) || !hasLensSignal) {
       computed.set(row.id, {
         absolute: null,
         efficiency: null,
@@ -386,9 +390,10 @@ export function computeAllScores(
     const { absolute, efficiency, balanced } = computeScoreBundle({
       meta: lm.m,
       performance: lm.p,
-      role: publicEvidence && lens === 'tournament' ? null : row.r,
+      role: publicEvidence ? null : row.r,
       cost: row.c,
       weights,
+      ...(medianCost ? {efficiencyCostScale:50/medianCost} : {}),
     });
     const { balanced: rankedBalanced } = computeScoreBundle({
       meta: row.m,

@@ -61,8 +61,8 @@ export function formResolver(rows) {
 }
 const validRecord = n => Number.isSafeInteger(n) && n >= 0;
 
-export function aggregate(event, standings, resolve, now) {
-  if (!eligible(event,now) || !Array.isArray(standings) || standings.length !== event.players) return null;
+export function aggregate(event, standings, resolve, now, regulation = 'M-D', admit = eligible) {
+  if (!admit(event,now) || !Array.isArray(standings) || standings.length !== event.players) return null;
   const status = event.tournamentStatus ?? event.status;
   const finished = status != null ? /^(finished|completed)$/i.test(status) :
     now - Date.parse(event.date) >= 2 * day &&
@@ -90,7 +90,7 @@ export function aggregate(event, standings, resolve, now) {
   const pokemon = Object.fromEntries([...counts].sort(([a],[b])=>a.localeCompare(b)).map(([id,v])=>[id,{
     count:v.count,u:100*v.count/teams,w:v.n?100*v.wins/v.n:null,ws:v.n||null
   }]));
-  return {id:event.id,regulation:'M-D',startsAt:event.date,endedAt:null,finished:true,
+  return {id:event.id,regulation,startsAt:event.date,endedAt:null,finished:true,
     capturedAt:now.toISOString(),coverage:'complete-forms',teams,battles:0,pokemon};
 }
 

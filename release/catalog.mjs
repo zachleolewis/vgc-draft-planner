@@ -1,21 +1,16 @@
 import snapshot from './planner-snapshot.json' with { type: 'json' };
-
-export function buildCatalog(feeds = null) {
-  const tournament = feeds?.tournament ?? null;
-  const inGame = feeds?.inGame ?? null;
-  // For forms observed in at least one accepted event the denominator includes the
-  // fully matched team subset of other accepted events. No evidence stays missing.
-  const coveredIds = [...new Set(tournament?.cohorts.flatMap(c=>Object.keys(c.pokemon)) ?? [])];
-  return {
-    ...snapshot,
-    tournamentLenses: tournament ? { generated:tournament.checkedAt,limitless:{source:'limitlesstcg.com',format:'M-D',teams:tournament.cohorts.reduce((n,c)=>n+c.teams,0),cohorts:tournament.cohorts.map(c=>({...c,coveredIds}))} } : null,
-    config: { ...snapshot.config, competitiveRefresh: {
-      historical: snapshot.generated,
-      tournament: tournament && {
-        checkedAt:tournament.checkedAt, latestEvent:tournament.cohorts[0]?.startsAt?.slice(0,10),
-        events:tournament.cohorts.length,teams:tournament.cohorts.reduce((n,c)=>n+c.teams,0),held:tournament.held,
-      },
-      inGame,
-    }},
-  };
+function lenses(t,format){
+  if(!t?.cohorts?.length)return null;
+  const coveredIds=[...new Set(t.cohorts.flatMap(c=>Object.keys(c.pokemon)))];
+  return {generated:t.checkedAt,limitless:{source:'limitlesstcg.com',format,teams:t.cohorts.reduce((n,c)=>n+c.teams,0),
+    cohorts:t.cohorts.map(c=>({...c,coveredIds}))}};
+}
+const summary=t=>t?.cohorts?.length?{checkedAt:t.checkedAt,latestEvent:t.cohorts[0].startsAt.slice(0,10),
+  events:t.cohorts.length,teams:t.cohorts.reduce((n,c)=>n+c.teams,0),held:t.held}:null;
+export function buildCatalog(feeds=null){
+  const t=feeds?.tournament, a=feeds?.rankings?.archiveTournament;
+  return {...snapshot,tournamentLenses:lenses(t,'M-D'),config:{...snapshot.config,competitiveRefresh:{
+    historical:snapshot.generated,tournament:summary(t),inGame:feeds?.inGame??null,archiveTournament:summary(a),
+    archiveLenses:lenses(a,'M-C'),ranked:{current:feeds?.rankings?.current??null,archive:feeds?.rankings?.archive??null}
+  }}};
 }

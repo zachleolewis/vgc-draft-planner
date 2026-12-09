@@ -53,7 +53,7 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 let browser;
 try {
   try {
-    browser = await chromium.launch();
+    browser = await chromium.launch(process.env.CHROMIUM_EXECUTABLE ? {executablePath:process.env.CHROMIUM_EXECUTABLE} : {});
   } catch (error) {
     if (process.env.CI) throw error;
     browser = await chromium.launch({ channel: 'chrome' });
@@ -273,17 +273,20 @@ try {
     assert.equal(await leagueSelect.inputValue(), '');
     assert.equal(await leagueSelect.locator('option:checked').innerText(), 'CTCL M-D');
     assert.equal(await page.locator('.public-source').count(), 0);
+    assert.equal(await page.locator('#lensSelect').inputValue(), 'combined');
+    await page.locator('#board-evidence-period').selectOption('archive');
     await page.locator('#lensSelect').selectOption('smogon');
     assert.ok(await page.evaluate(() => {
       const row = window.DATA_BY_ID.get('Incineroar');
-      return row.roles.includes('Fake Out') && row.cf !== 'Unknown' && window.computed.get(row.id)?.balanced > 0 && window.offlineBundle.wikiDex.moves.fakeout;
+      return row.roles.includes('Fake Out') && window.offlineBundle.wikiDex.moves.fakeout;
     }));
     assert.equal(await page.evaluate(() => window.offlineBundle.data.length), 374);
     await page.evaluate(() => window.selectMon('Raichu-Mega-X'));
     const evidence = page.locator('#inspector [data-evidence-panel]');
     const brief = evidence.getByRole('list', { name: 'Evidence at a glance' });
     await brief.waitFor();
-    assert.match(await brief.innerText(), /Ranked: Historical/);
+    assert.match(await brief.innerText(), /Ranked: (No exact-form position|No ladder snapshot)/);
+    await page.locator('#board-evidence-period').selectOption('current');
     await page.locator('#lensSelect').selectOption('tournament');
     assert.match(await brief.innerText(), process.env.EXPECT_CURRENT_DATA === 'true'
       ? /Tournament: (Usage observed|No exact-form sample|0% observed usage)/ : /Tournament: None verified/);
@@ -339,6 +342,46 @@ try {
       assert.match(await page.locator('#inspector img[src$="/charizard-megax.png"]').first().getAttribute('src'), /sprites\/pokemon\//);
       const settings = page.locator('#settingsBtn');
       await settings.click();
+      await page.getByRole('tab', { name: 'Scoring' }).click();
+      const scoring = page.locator('#settings-panel-scoring');
+      await scoring.getByRole('heading',{name:'Ranking preview'}).waitFor();
+      assert.equal(await scoring.locator('#scoring-evidence-period').inputValue(),'current');
+      assert.equal(await scoring.locator('#scoring-evidence-source').inputValue(),'tournament');
+      assert.equal(await scoring.locator('#weight-role').count(),0);
+      if(process.env.EXPECT_CURRENT_DATA === 'true'){
+        const examples=scoring.locator('[data-ranking-example]');
+        assert.ok(await examples.count()>=5);
+        const matchBoard=async()=>{
+          const id=await examples.first().getAttribute('data-ranking-example');
+          const score=await page.evaluate(id=>window.computed.get(id)?.balanced,id);
+          assert.equal(await examples.first().locator('strong').innerText(),score.toFixed(1));
+        };
+        await matchBoard();
+        const old=await examples.allTextContents();
+        await scoring.locator('#weight-absolute').fill('0');
+        assert.notDeepEqual(await examples.allTextContents(),old);
+        await matchBoard();
+        await scoring.getByRole('button',{name:'Reset weights'}).click();
+        assert.deepEqual(await examples.allTextContents(),old);
+      }
+      await scoring.locator('#scoring-evidence-source').selectOption('smogon');
+      assert.equal(await scoring.locator('#weight-performance').isDisabled(),true);
+      await scoring.locator('#scoring-evidence-period').selectOption('archive');
+      if(process.env.EXPECT_RANKED_DATA==='true'){
+        assert.ok(await scoring.locator('[data-ranking-example]').count()>=5);
+        for (const period of Date.now()<Date.parse('2027-01-06T02:00:00Z') ? ['archive','current'] : ['archive']) {
+          await scoring.locator('#scoring-evidence-period').selectOption(period);
+          for (const source of ['tournament','smogon','combined']) {
+            await scoring.locator('#scoring-evidence-source').selectOption(source);
+            assert.ok(await scoring.locator('[data-ranking-example]').count()>=5,period+' '+source);
+            assert.equal(await page.locator('#board-evidence-period').inputValue(),period);
+            assert.equal(await page.locator('#lensSelect').inputValue(),source);
+            if(source==='combined') assert.match(await scoring.locator('.source-status').innerText(), /Tournament:.*teams.*Ranked:.*matched/s);
+          }
+        }
+      }
+      await scoring.locator('#scoring-evidence-period').selectOption('current');
+      await scoring.locator('#scoring-evidence-source').selectOption('tournament');
       if (process.env.EXPECT_CURRENT_DATA === 'true') {
         await page.getByRole('tab', { name: 'Data & sources' }).click();
         await page.locator('#settings-panel-data summary').filter({ hasText: 'Source details and credits' }).click();

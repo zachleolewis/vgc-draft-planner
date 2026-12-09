@@ -16,14 +16,11 @@ Open the address Vite prints. The default build is deterministic and needs no ne
 
 ## Daily evidence and deployment
 
-The optional daily update gathers **one leading move and usage share for each of Garchomp, Pelipper and Gengar** from Pokémon Champions Battle Data's dated Doubles endpoint. These appear as a separately dated sample under Settings → Data & sources; the refresh does not rewrite Board rankings, role frequencies, or the model's date. These observations describe ranked play. They do not establish tournament performance, the battle regulation, league rules or prices. [API guide](https://championsbattledata.com/api_guide) · [API usage rules](https://championsbattledata.com/api-rules/)
+Pages checks evidence at **18:37 UTC** daily, subject to scheduling delays. Current M-D tournament aggregates and M9 Doubles placements are kept separate from historical M-C and M8. The five-Pokémon in-game set sample is separate from the scores. See the [ranking audit and methodology](RANKINGS.md).
 
-1. Review the source scope, upstream terms, privacy and ownership of the clean snapshot. The original code is MIT-licensed; keep the separate artwork and upstream software notices. Bundled software notices are generated into `assets/LICENSE.md` by Vite.
-2. After publication is authorized, use a new repository initialized from the reviewed public source. Under Settings → Pages select **GitHub Actions**. Restrict the `github-pages` deployment environment to the default branch.
-3. To enable the reviewed data scope, set the Actions **repository variable** `PUBLIC_DATA_APPROVAL` to `cbd-doubles-top-move-v1`. Remove it to suspend refreshes. No secret or write access to repository contents is required. To change source, fields, forms or cadence, re-review the source terms and update the adapter and its consent version together.
-4. Run **Refresh and deploy public planner** manually from the default branch. It also runs daily at **18:37 UTC**, subject to GitHub scheduling delays. The build takes three sequential bounded requests, honors source failures including HTTP 429, and accepts only the latest consistent source date (today or yesterday UTC) and season, and rejects missing forms or invalid values.
-5. Verify the deployment URL under its repository path. Confirm the source date, attribution, a Pokémon's leading move, and watchlist persistence after reload. Automated tests do the same subpath and storage checks before upload.
-6. A refresh, build or browser failure prevents the deploy job. The previously deployed site remains available with its previous data date. Inspect the failed step and retry after the provider or runner recovers. If the adapter or permissions change, fix and review the default branch before retrying. Revert a bad code change via ordinary Git review, then dispatch again. GitHub may disable schedules in inactive public repositories. [GitHub schedule documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) · [Pages workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+1. Review the scope, source terms, privacy, and credits. Use GitHub Actions for Pages and restrict the deployment environment to the default branch.
+2. Set the repository variable `PUBLIC_COMPETITIVE_APPROVAL=limitless-md-cbd-set-sample-v1` for the existing tournament and set feeds and `PUBLIC_RANKED_APPROVAL=cbd-doubles-rank-and-limitless-mc-v1` to opt into the ranked and M-C archive sources. These flags are not secrets.
+3. Run **Refresh and deploy public planner** on the default branch to deploy immediately. Check the build, deploy job, and live source statuses. Failed builds or tests leave the prior deployment in place.
 
 ## Verification
 
@@ -36,7 +33,7 @@ npx --no-install playwright install chromium
 npm run test:pages
 ```
 
-For an approved live check on a POSIX shell, run `PUBLIC_DATA_APPROVAL=cbd-doubles-top-move-v1 npm run build:pages -- --mode refresh` and `EXPECT_CURRENT_DATA=true node release/browser.test.mjs`. In PowerShell, set each variable with `$env:NAME='value'` before running its command. The workflow uses the same entry points on Ubuntu and uploads only `dist-pages/`.
+For an approved live check on a POSIX shell, run `PUBLIC_DATA_APPROVAL=limitless-md-cbd-set-sample-v1 PUBLIC_RANKED_APPROVAL=cbd-doubles-rank-and-limitless-mc-v1 npm run build:pages -- --mode refresh` and `EXPECT_CURRENT_DATA=true EXPECT_RANKED_DATA=true node release/browser.test.mjs`. In PowerShell, set each variable with `$env:NAME='value'` before running its command. The workflow uses the same entry points on Ubuntu and uploads only `dist-pages/`.
 
 ## Coach pick estimates
 

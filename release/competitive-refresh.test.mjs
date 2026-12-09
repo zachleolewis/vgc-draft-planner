@@ -95,3 +95,51 @@ test('malformed, stale and cross-species responses never replace last good summa
   await reject(()=>response({showdownId:'gengar',format:'Doubles',daily:[]}));
   await reject(()=>response(baseInGame('gengar','07_12_2026')));
 });
+
+import {acceptLadder,pullRankings,rankingApproval,verifyRankings} from './ranking-feed.mjs';
+import {presencePercentiles,publicRanking} from '../shared/rankingEvidence.ts';
+
+test('ordinal ranks validate format and never assign family results to Mega or base',async()=>{
+  const fixtures=Array.from({length:100},(_,i)=>({id:'P'+i,n:'P'+i,s:'P'+i,sd:'p'+i}));
+  fixtures.push({id:'Heatran',n:'Heatran',s:'Heatran',sd:'heatran'},
+    {id:'Mega Heatran',n:'Mega Heatran',s:'Heatran',sd:'heatranmega',i:'Heatranite'});
+  const blob={season:'M9',format:'Doubles',offset:0,count:101,total:101,rankings:[
+    {position:1,showdownId:'heatran'},...fixtures.slice(0,100).map((r,i)=>({position:i+2,showdownId:r.sd}))]};
+  const result=acceptLadder(blob,'current',fixtures,now);
+  assert.equal(result.total,101);
+  assert.equal(result.positions.Heatran,undefined);
+  assert.equal(result.positions['Mega Heatran'],undefined);
+  assert.equal(result.positions.P0,2);
+  assert.throws(()=>acceptLadder({...blob,format:'Singles'},'current',fixtures,now));
+  assert.throws(()=>acceptLadder({...blob,season:'M8'},'current',fixtures,now));
+  assert.throws(()=>acceptLadder({...blob,rankings:blob.rankings.toReversed()},'current',fixtures,now));
+  assert.equal(verifyRankings({current:{...result,positions:{...result.positions,Heatran:1}}},fixtures,now).current,null);
+  const halted=await pullRankings({consent:'',read:()=>assert.fail(),rows:fixtures,now});
+  assert.equal(halted.rankings,null);
+  const held=await pullRankings({consent:rankingApproval,read:()=>{throw Error('unavailable')},
+    pause:async()=>{},rows:fixtures,now,previous:{current:result,archive:{...result,season:'M8'}}});
+  assert.equal(held.rankings.current.held,true);
+  assert.deepEqual(held.rankings.current.positions,result.positions);
+  assert.equal(held.rankings.archive.season,'M8');
+});
+
+test('same-format views combine ordinal signals only, preserve unknown and never borrow dates',async()=>{
+  const data=await refreshCompetitive({...scope,request:request()});
+  data.rankings={current:{season:'M9',total:100,positions:{Garchomp:10,Scrafty:80},checkedAt:now.toISOString(),held:false},
+    archive:{season:'M8',total:100,positions:{Garchomp:40},checkedAt:now.toISOString(),held:false}};
+  const catalog=buildCatalog(data), rows=catalog.data;
+  const current=publicRanking(rows,catalog.config.competitiveRefresh,catalog.tournamentLenses,'current');
+  const archive=publicRanking(rows,catalog.config.competitiveRefresh,catalog.tournamentLenses,'archive');
+  const g=rows.find(x=>x.id==='Garchomp'), mega=rows.find(x=>x.id==='Mega Heatran');
+  assert.equal(current.metrics(g,'combined').m,(current.metrics(g,'tournament').m+current.metrics(g,'smogon').m)/2);
+  assert.equal(current.metrics(g,'smogon').w,null);
+  assert.equal(current.metrics(g,'smogon').u,null);
+  assert.equal(current.metrics(mega,'smogon').m,null);
+  assert.notEqual(current.metrics(g,'smogon').m,archive.metrics(g,'smogon').m);
+  assert.equal(archive.metrics(g,'tournament').m,null);
+  assert.deepEqual([...presencePercentiles([{id:'a',usage:1},{id:'b',usage:1},{id:'c',usage:3}])],[['a',25],['b',25],['c',100]]);
+  const score=(pool,weights)=>computeAllScores(pool,weights,'combined',catalog.tournamentLenses,'M-D',true,r=>current.metrics(r,'combined'));
+  assert.equal(score(rows,{meta:0,performance:0,role:100,absolute:65}).get(g.id).balanced,null);
+  const original=score(rows,DEFAULT_WEIGHTS).get(g.id).balanced;
+  assert.equal(score(rows.map(r=>({...r,c:r.c==null?null:3*r.c})),DEFAULT_WEIGHTS).get(g.id).balanced,original);
+});

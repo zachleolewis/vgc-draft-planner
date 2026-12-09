@@ -1,3 +1,4 @@
+import { pullRankings, verifyRankings } from './ranking-feed.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pullTournaments, validId, windowDays } from './tournament-feed.mjs';
 
@@ -99,19 +100,21 @@ export function validateBackup(raw,rows,now) {
         return {id:o.id,summaries};
       })};
   }
+  if (raw.rankings) output.rankings=verifyRankings(raw.rankings,rows,now);
   return output;
 }
 
-export async function refreshCompetitive({consent, rows, request=fetch, now=new Date(), pause=delay, backupUrl=publicBackup}) {
+export async function refreshCompetitive({consent, rankedConsent, rows, request=fetch, now=new Date(), pause=delay, backupUrl=publicBackup}) {
   if (consent!==approval) throw Error('Approve the documented competitive feed scope before network access');
   const read=url=>readJson(url,request);
   let previous={version:1,tournament:null,inGame:null};
   try { previous=validateBackup(await read(backupUrl),rows,now); } catch { /* first deploy or invalid/unavailable cache */ }
+  const ranked=pullRankings({consent:rankedConsent,read,pause,rows,now,previous:previous.rankings});
   const [t,g]=await Promise.allSettled([
     pullTournaments({read,pause,now,rows,previous:previous.tournament}),
     pullInGame({read,pause,now}),
   ]);
-  const warnings=[];
+  const {rankings,warnings}=await ranked;
   const pick=(result,key)=>{
     if (result.status==='fulfilled') { warnings.push(...(result.value.warnings??[])); return {...result.value,held:false}; }
     warnings.push(key+' held: '+result.reason?.message);
@@ -122,9 +125,9 @@ export async function refreshCompetitive({consent, rows, request=fetch, now=new 
   const inGame=pick(g,'inGame');
   if (previous.inGame && inGame.generated<previous.inGame.generated) {
     warnings.push('In-game source returned an earlier date; kept last-good sample');
-    return { ...validateBackup({version:1,tournament,inGame:{...previous.inGame,held:true}},rows,now),warnings };
+    return { ...validateBackup({version:1,tournament,inGame:{...previous.inGame,held:true},rankings},rows,now),warnings };
   }
   if (tournament.held && !tournament.cohorts.some(c=>now-Date.parse(c.startsAt)<=windowDays*day))
     warnings.push('Held tournaments are outside the scoring window');
-  return {...validateBackup({version:1,tournament,inGame},rows,now),warnings};
+  return {...validateBackup({version:1,tournament,inGame,rankings},rows,now),warnings};
 }

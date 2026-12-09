@@ -3,12 +3,11 @@
 </script>
 
 <script lang="ts">
-  import { publicProfile } from '../lib/profile.ts';
+  import EvidenceControls from './EvidenceControls.svelte';
   import { roleLabel } from '../lib/roleLabel.ts';
-  import type { DraftLens } from '../../shared/types.ts';
   import { tick } from 'svelte';
   import type { CompactRow } from '../../shared/types.ts';
-  import { typesOf, sourceMetrics, roleProfileOf } from '../../shared/scoring.ts';
+  import { typesOf, roleProfileOf } from '../../shared/scoring.ts';
   import { store } from '../lib/state.svelte.ts';
   import { completionPrices, pointsToFill } from '../lib/draftWorkbench.ts';
   import { roleMatches } from '../lib/rolePreview.ts';
@@ -120,7 +119,7 @@
   const learned = $derived(rows.map(row => { const pool = championsLearnset(row); return pool ? new Set(pool) : undefined; }));
   const defenses = $derived(rows.map(row => defenseCoverage(typesOf(row))));
   const offenses = $derived(rows.map(row => buildAttackCoverage(row)));
-  const sources = $derived(rows.map(row => sourceMetrics(row, store.evidenceLens, store.tournamentLenses, store.configMeta?.leagueRules?.regulation)));
+  const sources = $derived(rows.map(row => store.rankingSources(row)));
   const sourceNames = $derived(store.evidenceLens === 'combined' ? ['Tournament', 'Ranked'] : store.evidenceLens === 'smogon' ? ['Ranked'] : ['Tournament']);
   const read = (label: string, fn: (row: CompactRow, index: number) => Cell): Metric => ({ label, cells: rows.map(fn) });
   const readRole = (name: string, fn: (row: CompactRow, index: number) => Cell): Metric => ({ ...read(name, fn), displayLabel: roleLabel(name) });
@@ -175,7 +174,9 @@
       const entry = (i: number) => sources[i].find(e => e.source === source);
       return { title: source + ' evidence', metrics: [
         read('Source', (_,i) => ({ label: entry(i)?.label ?? absent })),
-        read('Usage', (_,i) => ({ label: pct(entry(i)?.u) })),
+        ...(source==='Ranked'?[read('Ladder position', (_,i) => {
+          const m=entry(i); return {label:m?.rank!=null?'#'+m.rank+' / '+m.rankTotal:absent};
+        })]:[read('Usage', (_,i) => ({ label: pct(entry(i)?.u) }))]),
         read('Win rate', (_,i) => ({ label: pct(entry(i)?.w) })),
         read('Win-rate sample', (_,i) => {
           const n = entry(i)?.ws; return { label: n != null && n > 0 ? n.toLocaleString() + (source === 'Tournament' ? ' sets' : ' battles') : absent };
@@ -247,13 +248,7 @@
       <div class="context"><span>{live ? 'Drafted roster' : 'Current plan'}</span><span>{#if budgetStatus === 'unknown'}Budget unavailable{:else}<b>{budgetStatus === 'estimated' ? '≈' : ''}{points(left)}</b> left{/if}</span><span><b>{slotsLeft}</b> open {slotsLeft === 1 ? 'slot' : 'slots'}</span></div>
     {:else if viewId === 'evidence'}
       <div class="context">
-        <label class="ref-label">Data source
-          <select class="input" value={store.evidenceLens || 'combined'} onchange={e => store.setLens(e.currentTarget.value as DraftLens)}>
-            {#if !publicProfile}<option value="combined">Both</option>{/if}
-            <option value="tournament">{publicProfile ? 'Current tournament' : 'Tournament only'}</option>
-            <option value="smogon">{publicProfile ? 'Historical reference' : 'Ranked only'}</option>
-          </select>
-        </label>
+        <EvidenceControls prefix="compare" />
         <span>Also applies to the Draft Board.</span>
       </div>
     {:else if viewId === 'roles' && rows.length > 1}

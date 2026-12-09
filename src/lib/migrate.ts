@@ -141,14 +141,16 @@ function normalizeRoleNeeds(raw: unknown, cfg?: RuntimeConfig | null, newPlan = 
   return result;
 }
 
+const clampWeight = (value: number) => Math.min(100, Math.max(0, value));
+
 function normalizeWeights(raw: unknown, cfg?: RuntimeConfig | null): DraftWeights {
   const base = defaultWeights(cfg);
   if (!isRecord(raw)) return base;
   return {
-    meta: asNumberOr(raw.meta, base.meta),
-    performance: asNumberOr(raw.performance, base.performance),
-    role: asNumberOr(raw.role, base.role),
-    absolute: asNumberOr(raw.absolute, base.absolute),
+    meta: clampWeight(asNumberOr(raw.meta, base.meta)),
+    performance: clampWeight(asNumberOr(raw.performance, base.performance)),
+    role: clampWeight(asNumberOr(raw.role, base.role)),
+    absolute: clampWeight(asNumberOr(raw.absolute, base.absolute)),
   };
 }
 
@@ -307,6 +309,7 @@ export function defaultState(cfg?: RuntimeConfig | null): DraftState {
     version: CURRENT_STATE_VERSION,
     mode: 'pre-draft',
     lens: 'combined',
+    evidencePeriod: 'current',
     coaches: [],
     userIndex: 0,
     picks: [],
@@ -367,6 +370,7 @@ export function migrateState(raw: unknown, cfg?: RuntimeConfig | null): DraftSta
     mode,
     ...(mode === 'live' ? {liveLeagueRules: pinnedRules(raw.liveLeagueRules, cfg)} : {}),
     lens: normalizeLens(raw.lens),
+    evidencePeriod: raw.evidencePeriod === 'archive' || (raw.evidencePeriod !== 'current' && raw.lens === 'smogon') ? 'archive' : 'current',
     coaches,
     userIndex,
     picks,
@@ -718,6 +722,7 @@ export function applyCatalogPayload(
       battleSix: prevState.battleSix,
       transactions: prevState.transactions,
       lens: prevState.lens,
+      evidencePeriod: prevState.evidencePeriod,
       filters: prevState.filters,
       selectedId: prevState.selectedId,
     },

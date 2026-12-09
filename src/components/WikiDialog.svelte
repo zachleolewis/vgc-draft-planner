@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+  import { publicProfile } from "../lib/profile.ts";
   import { tick } from 'svelte';
   import { MOVE_CATEGORY_GLYPHS, legal, typesOf } from '../../shared/scoring.ts';
   import { championsMdWikiAbilities, championsMdWikiDex, championsMdWikiMoves } from '../lib/championsMdWiki.ts';
@@ -125,7 +126,7 @@
     return () => { current = false; };
   });
   const loadingDetail = $derived(Boolean(mon && !mon._evLoaded && !window.offlineBundle && detailAttempted !== mon.id));
-  const showRanked = $derived(store.evidenceLens !== 'tournament');
+  const showRanked = $derived(publicProfile || store.evidenceLens !== 'tournament');
   const allowMove = (name: string) => Boolean(wikiDex?.moves[normWiki(name)]);
   const stats = $derived(mon ? pokemonBaseStats(store.wikiDex, mon.id, mon) : null);
   const statScale = $derived(Math.max(180, ...(stats?.slice(0, 6) ?? [])));
@@ -602,7 +603,7 @@
                       onMove={(name, key) => openEntry('move', name, 'common-' + key)} />
                     <RankedSetEvidence row={mon} evMinPct={store.evidenceMinPct} kind="spreads" compact />
                   </div>
-                  <p class="muted wiki-evidence-note ui-note">Ranked snapshots differ. Usage ≠ M-D legality.</p>
+                  <p class="muted wiki-evidence-note ui-note">Archived sets are separate from ranking scores and M-D legality.</p>
                 {:else}
                   <p class="muted">No ranked moves or spreads.</p>
                 {/if}

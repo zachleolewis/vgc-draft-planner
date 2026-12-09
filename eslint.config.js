@@ -29,6 +29,7 @@ module.exports = [
   },
   js.configs.recommended,
   { files: ['release/**/*.mjs'], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
+  { files: ['scripts/**/*.mjs'], languageOptions: { globals: { ...globals.node } } },
   {
     files: [
       '*.js',

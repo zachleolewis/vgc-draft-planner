@@ -28,11 +28,13 @@ jobs:
       - name: Refresh approved feeds or retain last good data
         env:
           PUBLIC_DATA_APPROVAL: ${{ vars.PUBLIC_COMPETITIVE_APPROVAL }}
+          PUBLIC_RANKED_APPROVAL: ${{ vars.PUBLIC_RANKED_APPROVAL }}
         run: npm run build:pages -- --mode refresh
       - run: npx --no-install playwright install --with-deps chromium
       - name: Check artifact, desktop and mobile
         env:
           EXPECT_CURRENT_DATA: 'true'
+          EXPECT_RANKED_DATA: ${{ vars.PUBLIC_RANKED_APPROVAL == 'cbd-doubles-rank-and-limitless-mc-v1' && 'true' || 'false' }}
         run: node release/browser.test.mjs
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
