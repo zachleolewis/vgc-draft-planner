@@ -83,3 +83,12 @@ test('recorded species ownership survives an absent or newly unpriced form', () 
   });
   assert.deepEqual(result.picks.map(p=>p.id),['free']);
 });
+
+test('split Megas stay on another coach’s board but not their base owner’s forecast', () => {
+  const pool = [row('Mega Heatran',18,.8,'Heatran'),row('other',12,.6)];
+  const coaches = [{...coach('a',30,1,['Heatran']),rosterSpecies:['Heatran']},coach('b',30,1)];
+  const input = {pool, coaches, megaOwnership: /** @type {const} */ ('split')};
+  assert.deepEqual(nextPickOdds({...input, target:'b', turns:['b']}).picks.map(p=>p.id).sort(), ['Mega Heatran','other']);
+  assert.deepEqual(nextPickOdds({...input, target:'a', turns:['a']}).picks.map(p=>p.id), ['other']);
+  assert.deepEqual(nextPickOdds({...input, megaOwnership:'species', target:'b', turns:['b']}).picks.map(p=>p.id), ['other']);
+});

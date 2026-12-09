@@ -378,6 +378,56 @@ try {
     await page.close();
   }
 
+  for (const width of [1440, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: 940 } });
+    await page.goto(origin + base);
+    await page.waitForFunction(() => window.DATA_BY_ID?.has('Mega Heatran'));
+    await page.evaluate(() => {
+      const ids = ['Heatran','Rillaboom','Sneasler','Garchomp','Kingambit','Farigiraf','Froslass-Mega'];
+      const coaches = Array.from({length:16}, (_,i) => ({id:'coach-'+i,name:i===7?'Pancakes':'Coach '+(i+1)}));
+      window.state = { ...window.defaultState(), mode:'live', coaches, userIndex:0,
+        picks:ids.map((pokemonId,i) => {
+          const row = window.DATA_BY_ID.get(pokemonId);
+          return {pokemonId,round:1,coachId:coaches[i].id,species:row.s,cost:row.c};
+        }) };
+    });
+    const review = page.getByRole('region', {name:'Review live pick'});
+    const record = review.getByRole('button',{name:'Record pick',exact:true});
+    const choose = async (mon) => {
+      await page.locator('#quickPickInput').fill(mon);
+      await page.locator('#quickPickInput').press('Enter');
+      await review.waitFor();
+    };
+    await choose('Mega Heatran');
+    assert.match(await review.innerText(), /Pick 8.*Pancakes/s);
+    assert.ok(await record.isEnabled(), 'Pancakes can draft the separate Mega at pick 8');
+    const rules = await page.evaluate(() => {
+      const mega = window.DATA_BY_ID.get('Mega Heatran');
+      const before = window.validatePick(mega,0);
+      const duplicate = window.validatePick(window.DATA_BY_ID.get('Heatran'),7);
+      const item = window.requiredItem(window.DATA_BY_ID.get('Heatran'));
+      return {before,duplicate,item};
+    });
+    assert.match(rules.before,/already on this coach/);
+    assert.match(rules.duplicate,/Already drafted/);
+    assert.equal(rules.item,null);
+    await record.click();
+    await page.waitForFunction(() => window.state.picks.length === 8);
+    await page.reload();
+    await page.waitForFunction(() => window.state?.picks?.length === 8);
+    assert.deepEqual(await page.evaluate(() => window.state.picks.map(p => p.pokemonId).filter(id => /Heatran/.test(id))),
+      ['Heatran','Mega Heatran']);
+    assert.equal(await page.evaluate(() => window.state.items['Mega Heatran']),'Heatranite');
+    assert.equal(await page.evaluate(() => window.state.items.Heatran ?? null),null);
+    await page.evaluate(() => {
+      const {picks,liveLeagueRules} = window.state;
+      window.state = {...window.state,picks:picks.slice(0,7),liveLeagueRules:{...liveLeagueRules,megaOwnership:'species'}};
+    });
+    await choose('Mega Heatran');
+    assert.match(await review.innerText(),/draft rights are already taken/);
+    assert.ok(await record.isDisabled(), 'A strict league still rejects the second form');
+    await page.close();
+  }
   for (const width of [2048, 1024, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 940 } });
     await page.goto(origin + base);

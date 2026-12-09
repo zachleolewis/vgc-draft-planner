@@ -26,6 +26,7 @@ export interface FacetContext {
   planIds?: Set<string>;
   pickedIds?: Set<string>;
   battleSix?: string[];
+  unavailable?: (row: CompactRow) => string | null;
   wikiDex?: WikiDex | null;
 }
 
@@ -39,7 +40,7 @@ export function matchesNonConfidenceFilters(
 ): boolean {
   const avail = f.availability || 'all';
   if (avail === 'free') {
-    if (taken.has(row.id) || !legal(row)) return false;
+    if (taken.has(row.id) || ctx?.unavailable?.(row) || !legal(row)) return false;
   } else if (avail === 'planned') {
     if (!ctx?.planIds?.has(row.id)) return false;
   } else if (avail === 'taken') {

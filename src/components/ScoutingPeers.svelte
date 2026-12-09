@@ -25,10 +25,8 @@
   const report = $derived.by(() => {
     const plan = store.draftState.mode === 'pre-draft';
     const takenIds = plan ? store.planIds : store.allRosteredIds;
-    const takenSpecies: ReadonlySet<string> = plan ? store.planSpecies : new Set(
-      [...takenIds].map(id => store.dataById.get(id)?.s).filter((species): species is string => Boolean(species))
-    );
-    return buildPeerReport(row, store.data, store.computed, takenIds, takenSpecies, useEvidence ? required : []);
+    return buildPeerReport(row, store.data.filter(candidate => !store.draftConflict(candidate)),
+      store.computed, takenIds, new Set(), useEvidence ? required : []);
   });
   const roleOptions = $derived.by(() => {
     const groups = new SvelteMap<string, string[]>();

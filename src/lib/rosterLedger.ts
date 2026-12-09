@@ -1,6 +1,8 @@
 import type { CompactRow, DraftState, LiveLeagueRules, RuntimeConfig, TransactionRecord } from '../../shared/types.ts';
 import { PICK_COUNT_DEFAULT, POINT_CAP_DEFAULT, legal } from '../../shared/scoring.ts';
 
+import { draftClaim, isMegaOwnership } from './draftOwnership.ts';
+
 const int = (value: unknown, fallback: number, minimum = 1) =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum ? value : fallback;
 
@@ -8,6 +10,7 @@ export function pinnedRules(raw: unknown, config?: RuntimeConfig | null): LiveLe
   const fields = typeof raw === 'object' && raw ? (raw as Partial<LiveLeagueRules>) : {};
   const cfg = config?.leagueRules;
   return {
+    megaOwnership: isMegaOwnership(fields.megaOwnership) ? fields.megaOwnership : cfg?.megaOwnership ?? 'split',
     pointCap: int(fields.pointCap, int(cfg?.pointCap, POINT_CAP_DEFAULT)),
     pickCount: int(fields.pickCount, int(cfg?.pickCount, PICK_COUNT_DEFAULT)),
     freeAgentLimit: int(fields.freeAgentLimit, int(cfg?.freeAgentLimit, 5, 0), 0),
@@ -122,7 +125,12 @@ export function previewTransaction(
     if (state.transactions.some((t) => t.type === 'free-agent' && t.drop === add))
       return reject('You can’t re-sign a Pokémon you dropped.');
     const owner = Object.entries(ledger.rosters).find(([coach, ids]) =>
-      ids.some((id) => !(coach === user && id === drop) && (id === add || ledger.terms.get(id)?.species === row.s))
+      ids.some((id) => {
+        if (coach === user && id === drop) return false;
+        const species = ledger.terms.get(id)?.species ?? rows.get(id)?.s ?? id;
+        return id === add || (coach === user && species === row.s) ||
+          draftClaim(id, species, rules.megaOwnership) === draftClaim(add, row.s, rules.megaOwnership);
+      })
     );
     if (owner)
       return reject(

@@ -1,4 +1,6 @@
-import type { CompactRow, RuntimeConfig } from '../../shared/types.ts';
+import type { CompactRow, MegaOwnership, RuntimeConfig } from '../../shared/types.ts';
+
+import { isMegaOwnership } from './draftOwnership.ts';
 
 type CatalogForm = Pick<CompactRow, 'id' | 'n' | 's' | 'sd' | 'l' | 'c'> & Partial<Pick<CompactRow, 'sds' | 'md'>>;
 
@@ -16,6 +18,7 @@ export interface LeaguePack {
   pickCount: number;
   /** Minimum roster size from league rules; live draft tracking uses the maximum. */
   minPickCount?: number;
+  megaOwnership?: MegaOwnership;
   draftNotes?: string;
   freeAgentLimit: number;
   tradeLimitPerPartner: number;
@@ -38,6 +41,9 @@ export function validateLeaguePack(value: unknown): LeaguePack {
   for (const [v, lo, hi, label] of specs) {
     if (!integer(v, lo, hi)) throw new Error(label + ' must be a whole number from ' + lo + ' to ' + hi + '.');
   }
+  if (value.megaOwnership !== undefined && !isMegaOwnership(value.megaOwnership)) {
+    throw new Error('Choose separate or shared Mega ownership.');
+  }
   if (value.minPickCount !== undefined && !integer(value.minPickCount, 1, pickCount as number)) {
     throw new Error('Minimum roster size must be between 1 and the roster limit.');
   }
@@ -58,6 +64,7 @@ export function validateLeaguePack(value: unknown): LeaguePack {
   return { schemaVersion: 1, name: name.trim(), regulation: regulation.trim(), coachCount: coachCount as number,
     pointCap: pointCap as number, pickCount: pickCount as number, freeAgentLimit: freeAgentLimit as number,
     tradeLimitPerPartner: tradeLimitPerPartner as number,
+    megaOwnership: isMegaOwnership(value.megaOwnership) ? value.megaOwnership : 'species',
     ...(typeof value.minPickCount === 'number' ? { minPickCount: value.minPickCount } : {}),
     ...(typeof value.draftNotes === 'string' ? { draftNotes: value.draftNotes.trim() } : {}), entries: clean };
 }
@@ -73,6 +80,7 @@ export function leagueFromCatalog(rows: readonly CatalogForm[], cfg: RuntimeConf
   return validateLeaguePack({
     schemaVersion: 1,
     name: regulation === 'M-D' ? 'CTCL Regulation M-D' : regulation + ' League',
+    megaOwnership: rules?.megaOwnership ?? 'split',
     regulation, coachCount: rules?.coachCount ?? fallbackCoachCount(regulation),
     pointCap: rules?.pointCap ?? 115, pickCount: rules?.pickCount ?? 10,
     freeAgentLimit: rules?.freeAgentLimit ?? 5, tradeLimitPerPartner: rules?.tradeLimitPerPartner ?? 2,
@@ -184,6 +192,6 @@ export function leagueFromCsv(csv: string, rules: Rules, catalog: readonly Catal
 
 export function leagueConfig(base: RuntimeConfig | null, pack: LeaguePack | null): RuntimeConfig | null {
   if (!pack) return base;
-  const { regulation, coachCount, pointCap, pickCount, freeAgentLimit, tradeLimitPerPartner } = pack;
-  return { ...base, leagueRules: { ...base?.leagueRules, regulation, coachCount, pointCap, pickCount, freeAgentLimit, tradeLimitPerPartner } };
+  const { regulation, coachCount, pointCap, pickCount, freeAgentLimit, tradeLimitPerPartner, megaOwnership } = pack;
+  return { ...base, leagueRules: { ...base?.leagueRules, regulation, megaOwnership, coachCount, pointCap, pickCount, freeAgentLimit, tradeLimitPerPartner } };
 }

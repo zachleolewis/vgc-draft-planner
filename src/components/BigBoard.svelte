@@ -51,7 +51,7 @@
     if (!legal(row)) return 'Not eligible';
     const isPlan = store.draftState.mode === 'pre-draft';
     if ((isPlan ? store.planIds : store.pickedIds).has(row.id)) return isPlan ? 'Planned' : 'Taken';
-    if ((isPlan ? store.planSpecies : store.pickedSpecies).has(row.s)) return 'Species taken';
+    if (store.draftConflict(row)) return 'Draft rights unavailable';
     if (row.c == null || row.c <= 0) return 'Unpriced';
     return row.c > budgetLeft ? 'Over budget' : 'Available';
   }

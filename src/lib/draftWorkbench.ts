@@ -8,10 +8,10 @@ export function pricedDraftOption(row: CompactRow): row is PickOption {
 }
 
 /** Cheapest legal form of each available species, ordered for budget feasibility. */
-export function completionPrices(pool: readonly CompactRow[], claimed: ReadonlySet<string>): Map<string, number> {
+export function completionPrices(pool: readonly CompactRow[], claimed: ReadonlySet<string>, unavailable: (row: CompactRow) => boolean = () => false): Map<string, number> {
   const cheapest = new Map<string, number>();
   for (const row of pool) {
-    if (!pricedDraftOption(row) || claimed.has(row.s)) continue;
+    if (!pricedDraftOption(row) || claimed.has(row.s) || unavailable(row)) continue;
     if (row.c < (cheapest.get(row.s) ?? Infinity)) cheapest.set(row.s, row.c);
   }
   return new Map([...cheapest].sort(([, a], [, b]) => a - b));

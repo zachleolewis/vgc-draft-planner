@@ -18,10 +18,9 @@
   const roster = $derived(store.userRoster.map(id => store.dataById.get(id)).filter((r): r is CompactRow => Boolean(r)));
   const swap = $derived(planning ? roster.find(row => row.id === swapId) : undefined);
   const selected = $derived(store.selectedRow);
-  const taken = $derived(new Set((planning ? roster : [
-    ...store.draftState.picks, ...[...store.allRosteredIds].map(id => ({ species: store.dataById.get(id)?.s }))
-  ]).map(r => 'species' in r ? r.species : r.s).filter(Boolean)));
-  const prices = $derived(completionPrices(store.data, taken));
+  const taken = $derived(new Set(roster.map(row => row.s)));
+  const unavailable = (row: CompactRow, ignore?: string) => Boolean(store.draftConflict(row, store.userCoach?.id, ignore));
+  const prices = $derived(completionPrices(store.data, taken, row => unavailable(row)));
   const budgetStatus = $derived(store.userCoach ? store.budgetStatusFor(store.userCoach.id) : 'recorded');
   const remaining = $derived(store.pointCap - (store.userCoach ? store.spentFor(store.userCoach.id) : 0));
   const slots = $derived(Math.max(0, store.pickCount - store.userRoster.length));
@@ -33,17 +32,17 @@
     if (!pricedDraftOption(selected)) return { error: 'This form is not draftable.', points: null, reserve: null, roster: current };
     if (swap?.id === selected.id) return { error: 'Choose a different Pokémon.', points: null, reserve: null, roster: current };
     const otherTaken = swap ? new Set([...taken].filter(species => species !== swap.s)) : taken;
-    if (otherTaken.has(selected.s)) return { error: 'Species already rostered.', points: null, reserve: null, roster: current };
+    if (unavailable(selected, swap?.id)) return { error: 'Species already rostered.', points: null, reserve: null, roster: current };
     const spotsAfter = slots + Number(Boolean(swap)) - 1;
     if (spotsAfter < 0) return { error: 'Roster full. Choose a replacement.', points: null, reserve: null, roster: current };
     const after = remaining + (swap?.c ?? 0) - selected.c;
-    return { error: '', points: after, reserve: pointsToFill(swap ? completionPrices(store.data, otherTaken) : prices, spotsAfter, selected.s), roster: [...current, selected] };
+    return { error: '', points: after, reserve: pointsToFill(swap ? completionPrices(store.data, otherTaken, row => unavailable(row, swap?.id)) : prices, spotsAfter, selected.s), roster: [...current, selected] };
   });
   const goals = $derived(Object.keys(store.draftState.roleNeeds).filter(role =>
     store.draftState.roleNeeds[role] && (!isRetiredRole(role) || store.defaultRoles.includes(role))));
   const goalStatus = $derived.by(() => goals.map(role => {
     const holders = roster.filter(row => roleMatches(row, role));
-    const choices = store.data.filter(row => pricedDraftOption(row) && pickFitsCompletion(row, prices, slots, remaining) && roleMatches(row, role));
+    const choices = store.data.filter(row => pricedDraftOption(row) && !unavailable(row) && pickFitsCompletion(row, prices, slots, remaining) && roleMatches(row, role));
     return { role, holders, choices, count: new Set(choices.map(row => row.s)).size };
   }).sort((a, b) => Number(Boolean(a.holders.length)) - Number(Boolean(b.holders.length)) || a.count - b.count || a.role.localeCompare(b.role)));
   const options = $derived.by(() => {

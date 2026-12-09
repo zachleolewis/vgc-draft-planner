@@ -51,8 +51,7 @@
   const mine = $derived(draft.mode === 'pre-draft' ? 'planning roster' : 'roster');
   const names = $derived(new Map(draft.coaches.map(coach => [coach.id, coach.name])));
   const occupants = $derived(targetOccupants(store.rosters, store.dataById, id => names.get(id) ?? id, owner?.id));
-  const claimed = $derived(new Set([...occupants.bySpecies.keys(), ...(draft.mode === 'live' ? store.pickedSpecies : [])]));
-  const prices = $derived(completionPrices(store.data, claimed));
+  const prices = $derived(completionPrices(store.data, new Set(), row => Boolean(store.draftConflict(row))));
   function roleEvidence(row: CompactRow, currentRole:string) {
     const entry = roleEvidenceEntry(roleProfileOf(row), currentRole);
     const evidence = entry?.evidence;
@@ -82,12 +81,11 @@
 
   function rowState(row:CompactRow|undefined) {
     if (!row) return {label:'Not in catalog',detail:'Kept for reference.',available:false};
-    const occupied = occupants.byForm.get(row.id) ?? occupants.bySpecies.get(row.s);
+    const occupied = occupants.byForm.get(row.id);
     if (occupied) {
-      if (occupied.card.id === row.id) return {
+      return {
         label:occupied.mine ? 'On your ' + mine : 'Taken by ' + occupied.owner, detail:'', available:false,
       };
-      return {label:'Species already reserved',detail:occupied.card.n + (occupied.mine ? ' is on your ' + mine : ' was taken by ' + occupied.owner) + '.',available:false};
     }
     const issue = draft.mode === 'pre-draft' ? store.validatePlanAdd(row) : store.validatePick(row,draft.userIndex);
     if (issue) return {

@@ -39,6 +39,7 @@
     // Clone the state into plain values before sending it across the worker boundary.
     const input: PickOddsInput = {
       target: coachId,
+      megaOwnership: store.megaOwnership,
       pool,
       coaches: draft.coaches.map(coach => {
         const roster = [...(rosters[coach.id] ?? [])];

@@ -1,6 +1,6 @@
 import type { PickCandidate } from './pickOdds.ts';
 
-type FrontierRow = { species: string; adjusted: number };
+type FrontierRow = { species: string; candidate: PickCandidate; adjusted: number };
 
 const SLOPES = [0, .075, .15, .25, .4, .6, .9, 1.4, 2.2, 3.5] as const;
 
@@ -16,18 +16,19 @@ export function prepareBudgetFrontier(pool: readonly PickCandidate[]) {
   const slopes = [...new Set([...SLOPES.map(slope => slope / scale), 1])];
   const frontiers = slopes.map(slope => ({
     slope,
-    ordered: pool.map(row => ({ species: row.species, adjusted: row.strength - slope * row.points }))
+    ordered: pool.map(row => ({ species: row.species, candidate: row, adjusted: row.strength - slope * row.points }))
       .sort((a, b) => b.adjusted - a.adjusted || a.species.localeCompare(b.species)),
   }));
 
-  return (taken: ReadonlySet<string>, budget: number, slotsAfter: number) => {
+  return (taken: ReadonlySet<string> | ((row: PickCandidate) => boolean), budget: number, slotsAfter: number) => {
     if (slotsAfter <= 0) return () => 0;
+    const unavailable = typeof taken === 'function' ? taken : (row: PickCandidate) => taken.has(row.species);
     // The first k+1 distinct species cover every candidate exclusion.
     const lines = frontiers.flatMap(({ slope, ordered }) => {
       const seen = new Set<string>();
       const top: FrontierRow[] = [];
       for (const row of ordered) {
-        if (taken.has(row.species) || seen.has(row.species)) continue;
+        if (unavailable(row.candidate) || seen.has(row.species)) continue;
         top.push(row);
         seen.add(row.species);
         if (top.length > slotsAfter) break;

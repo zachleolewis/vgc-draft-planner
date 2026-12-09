@@ -2,6 +2,9 @@
   import { store } from '../lib/state.svelte.ts';
   import { leagueFromCsv, LEAGUE_FILE_LIMIT, type LeaguePack } from '../lib/leaguePacks.ts';
 
+  import type { MegaOwnership } from '../../shared/types.ts';
+
+  let megaOwnership = $state<MegaOwnership>('split');
   let editing = $state(false);
   let name = $state('');
   let pointCap = $state<number | undefined>(undefined);
@@ -19,6 +22,7 @@
   function begin() {
     const pack = store.currentLeague;
     name = pack.name + ' Copy';
+    megaOwnership = pack.megaOwnership ?? 'split';
     pointCap = pack.pointCap; pickCount = pack.pickCount; coachCount = pack.coachCount;
     freeAgentLimit = pack.freeAgentLimit; tradeLimitPerPartner = pack.tradeLimitPerPartner;
     minPickCount = pack.minPickCount; draftNotes = pack.draftNotes ?? '';
@@ -28,7 +32,7 @@
     try {
       error = '';
       const rules = { name, regulation: store.currentLeague.regulation, pointCap, pickCount, coachCount,
-        freeAgentLimit, tradeLimitPerPartner, minPickCount, draftNotes: draftNotes.trim() || undefined } as LeaguePack;
+        freeAgentLimit, tradeLimitPerPartner, megaOwnership, minPickCount, draftNotes: draftNotes.trim() || undefined } as LeaguePack;
       const raw = csv.trim() ? leagueFromCsv(csv, rules, store.catalogRows)
         : { ...rules, schemaVersion: 1, entries: store.currentLeague.entries };
       preview = store.reviewLeaguePack(raw);
@@ -49,6 +53,7 @@
       if (json) {
         preview = store.reviewLeaguePack(JSON.parse(body));
         const pack = preview.pack;
+        megaOwnership = pack.megaOwnership ?? 'species';
         name = pack.name; pointCap = pack.pointCap; pickCount = pack.pickCount;
         coachCount = pack.coachCount; freeAgentLimit = pack.freeAgentLimit; tradeLimitPerPartner = pack.tradeLimitPerPartner;
         minPickCount = pack.minPickCount; draftNotes = pack.draftNotes ?? '';
@@ -81,6 +86,7 @@
     </select>
   </label>
   <p class="help">{store.currentLeague.regulation} · {store.currentLeague.coachCount} coaches · {store.currentLeague.pointCap} points · {store.currentLeague.pickCount} picks · separate draft saves</p>
+  <p class="help">Mega ownership: {store.currentLeague.megaOwnership === 'split' ? 'Separate draft picks' : 'Shared species lock'}.</p>
   {#if store.currentLeague.draftNotes}<p class="help">{store.currentLeague.draftNotes}</p>{/if}
   {#if store.currentLeague.minPickCount && store.currentLeague.minPickCount !== store.currentLeague.pickCount}
     <p class="help">League allows {store.currentLeague.minPickCount}–{store.currentLeague.pickCount} picks. Live tracking uses {store.currentLeague.pickCount} slots per coach.</p>
@@ -104,6 +110,12 @@
       <label class="field">Trade limit per partner <input type="number" min="0" max="999" step="1" bind:value={tradeLimitPerPartner} /></label>
     </div>
     <div class="fields">
+      <label class="field">Mega ownership
+        <select bind:value={megaOwnership}>
+          <option value="split">Separate draft picks</option>
+          <option value="species">Shared species lock</option>
+        </select>
+      </label>
       <label class="field">Minimum picks (optional) <input type="number" min="1" max={pickCount ?? 99} step="1" bind:value={minPickCount} /></label>
       <label class="field">Draft notes (optional) <input maxlength="600" bind:value={draftNotes} /></label>
     </div>

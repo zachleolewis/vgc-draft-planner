@@ -126,3 +126,17 @@ test('legacy lineup repair drops only proven departures; a form without an acqui
   assert.ok(preview.ok === false);
   assert.match(preview.reason, /price is unknown/);
 });
+
+test('split rules permit a free Mega while another coach owns base, but strict rules do not', () => {
+  const model = state();
+  model.picks[1] = {...model.picks[1],pokemonId:'Heatran',species:'Heatran'};
+  const rows = new Map([...catalog,['Mega Heatran',row('Mega Heatran','Heatran',18)]]);
+  const op = /** @type {const} */ ({type:'free-agent',drop:'P',add:'Mega Heatran'});
+  const check = (policy) => previewTransaction(model,replayOwnership(model,rows),rows,{...rules,megaOwnership:policy},op,now);
+  assert.equal(check('split').ok,true);
+  const strict = check('species');
+  assert.ok(strict.ok === false);
+  assert.match(strict.reason,/Other/);
+  model.picks[1] = {...model.picks[1], round:2, coachId:'a'};
+  assert.equal(check('split').ok,false);
+});

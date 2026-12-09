@@ -123,3 +123,12 @@ test('malformed imports neither create wrong branches nor quietly relax invalid 
   assert.deepEqual(normalized.branches[0].options.map(x=>x.id),['option-A','option-A-2']);
   assert.deepEqual(normalizeDraftFlow(normalized),normalized);
 });
+
+test('flow separates an opposing Mega claim from the same species roster limit', () => {
+  const rows = [mon('Heatran',18), mon('Mega Heatran',18,'',['Fire'],{s:'Heatran'}),mon('filler',1)];
+  const base = ctx(rows,{megaOwnership:'split',takenIds:['Heatran'],pickCount:2});
+  assert.equal(flowAvailability('Mega Heatran',base).reason,null);
+  assert.match(flowAvailability('Mega Heatran',{...base,megaOwnership:'species'}).reason,/another coach/);
+  assert.match(flowAvailability('Mega Heatran',{...base,path:['Heatran'],takenIds:[]}).reason,/already on this path/);
+  assert.match(flowAvailability('Mega Heatran',{...base,takenIds:['Mega Heatran']}).reason,/another coach/);
+});

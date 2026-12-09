@@ -16,7 +16,6 @@
   const week = $derived(phase === 'season' && effective ? agreementWeek : undefined);
   const free = $derived(store.previewRosterMove({type:'free-agent',drop:faDrop,add:faAdd}, week, nowMs));
   const trade = $derived(store.previewRosterMove({type:'trade',partnerId:tradeCoach,give:tradeGive,get:tradeGet}, week, nowMs));
-  const claimed = $derived(new Set(Object.values(store.rosters).flat().filter(id=>id!==faDrop).map(id=>store.rosterSpeciesFor(id))));
 
   $effect(() => {
     const id = setInterval(() => {
@@ -29,7 +28,7 @@
   const roster = $derived(store.userRoster);
   const available = $derived(
     store.data
-      .filter(r => legal(r) && r.c != null && !store.allRosteredIds.has(r.id) && !claimed.has(r.s))
+      .filter(r => legal(r) && r.c != null && !store.allRosteredIds.has(r.id) && !store.draftConflict(r, user?.id, faDrop, true))
       .sort((a, b) => a.n.localeCompare(b.n))
   );
   const partners = $derived(store.draftState.coaches.filter(c => c.id !== user?.id));

@@ -19,8 +19,7 @@
       return evidence.count ? [{ entry, evidence }] : [];
     });
   });
-  const taken = $derived(store.draftState.mode === 'pre-draft' ? store.planIds : store.allRosteredIds);
-  const matches = $derived(open ? previewCandidates(store.data, role, store.wikiDex, taken, budget === '' ? Infinity : Number(budget),
+  const matches = $derived(open ? previewCandidates(store.data.filter(row => !store.draftConflict(row)), role, store.wikiDex, new Set(), budget === '' ? Infinity : Number(budget),
     observedOnly, (id) => store.scoreFor(id)) : []);
 </script>
 

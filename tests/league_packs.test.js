@@ -60,3 +60,10 @@ test('CTCL defaults to 16 and saved drafts and custom leagues keep their coach c
   assert.equal(setupCount(0, practice), 2);
   assert.equal(leagueFromCatalog(base, practice).coachCount, 2);
 });
+
+test('built-in splits Mega rights and legacy imported packs retain shared rights', () => {
+  assert.equal(leagueFromCatalog(base,null).megaOwnership,'split');
+  assert.equal(validateLeaguePack({...rules,schemaVersion:1,entries:[]}).megaOwnership,'species');
+  assert.equal(validateLeaguePack({...rules,schemaVersion:1,entries:[],megaOwnership:'split'}).megaOwnership,'split');
+  assert.throws(()=>validateLeaguePack({...rules,schemaVersion:1,entries:[],megaOwnership:'yes'}),/Mega/);
+});

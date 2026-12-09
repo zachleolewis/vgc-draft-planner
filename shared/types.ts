@@ -258,6 +258,7 @@ export interface RuntimeConfig {
   generated?: string | null;
   leagueRules?: {
     regulation?: string;
+    megaOwnership?: MegaOwnership;
     pointCap?: number;
     pickCount?: number;
     defaultRoleNeeds?: string[];
@@ -355,7 +356,10 @@ export interface PickRecord {
   cost: number;
 }
 
+export type MegaOwnership = 'split' | 'species';
+
 export interface LiveLeagueRules {
+  megaOwnership?: MegaOwnership;
   pointCap: number;
   pickCount: number;
   freeAgentLimit: number;

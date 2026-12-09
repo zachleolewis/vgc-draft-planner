@@ -16,6 +16,8 @@
   import TypeChip from './TypeChip.svelte';
   import '../styles/draft-flow.css';
 
+  import { draftClaim } from '../lib/draftOwnership.ts';
+
   type View = 'plan' | 'rehearsal' | 'live';
   const step = 4;
   const mon = (id: string) => store.dataById.get(id);
@@ -23,7 +25,7 @@
   const pathTitle = (path: readonly string[]) => path.map(title).join(' → ');
   const label = (o: DraftFlowOption) => o.kind === 'pick' ? title(o.pokemonId) : (o.filter.role ? roleLabel(o.filter.role) : 'Filtered recommendation');
   const modeLive = $derived(store.draftState.mode === 'live');
-  const live = $derived(flowLiveContext(store.draftState));
+  const live = $derived(flowLiveContext(store.draftState, store.megaOwnership));
   const plan = $derived(store.draftState.draftFlow ?? {branches: []});
   const cap = $derived(Math.max(1, store.pickCount));
   const roles = $derived(store.defaultRoles);
@@ -89,7 +91,7 @@
   });
 
   function context(p: readonly string[]) {
-    return {rows:store.data,path:p,takenIds,takenSpecies,committed,pointCap:store.pointCap,pickCount:cap,
+    return {rows:store.data,path:p,takenIds,takenSpecies,committed,megaOwnership:store.megaOwnership,pointCap:store.pointCap,pickCount:cap,
       roleChains:store.draftState.roleChains,watchlist:store.draftState.watchlist,goals,wikiDex:store.wikiDex};
   }
   function why(id: string,p: readonly string[]) {return flowAvailability(id,context(p)).reason;}
@@ -129,7 +131,7 @@
     let prefix=true;const unpictured=committed.filter((p,i)=>{prefix=prefix&&d.path[i]===p.pokemonId;return !prefix;});
     const ctx=context(d.path);
     return {...ctx,takenIds:[...new Set([...ctx.takenIds,...live.takenIds,...unpictured.map(p=>p.pokemonId)])],
-      takenSpecies:[...new Set([...ctx.takenSpecies,...live.takenSpecies,...unpictured.map(p=>p.species)])],
+      takenSpecies:[...new Set([...ctx.takenSpecies,...live.takenSpecies])],
       ownUnpictured:unpictured.map(p=>p.species)};
   }
   function cancelCopy(){copySession=null;selection=priorSelection;scope=priorScope;notice='Canceled. Plan unchanged.';
@@ -219,15 +221,16 @@
     const reason=listCtx(row.id).reason;
     return reason?{label:reason}:{};
   }
+  const claimOf = (row: CompactRow) => draftClaim(row.id, row.s, store.megaOwnership);
+  const sameClaim = (id: string, row: CompactRow) => id === row.id || (mon(id) ? claimOf(mon(id)!) === claimOf(row) : false);
   function claimStatus(row: CompactRow) {
-    if(tried.some(id=>mon(id)?.s===row.s))return {label:'On your rehearsal roster',disabled:true};
-    if(copiedSpecies.includes(row.s)||[...copiedTaken,...claims].some(id=>mon(id)?.s===row.s))return {label:'Already marked taken',disabled:true};
+    if(tried.some(id=>sameClaim(id,row)))return {label:'On your rehearsal roster',disabled:true};
+    if(copiedSpecies.includes(claimOf(row))||[...copiedTaken,...claims].some(id=>sameClaim(id,row)))return {label:'Already marked taken',disabled:true};
     return {};
   }
   function markTaken(id: string){
     const row=mon(id);if(!row)return;
-    if(tried.some(p=>mon(p)?.s===row.s)){notice='Already rehearsed.';return;}
-    if(copiedSpecies.includes(row.s)||[...copiedTaken,...claims].some(p=>mon(p)?.s===row.s)){notice='That species is already taken.';return;}
+    if(claimStatus(row).disabled){notice=claimStatus(row).label ?? '';return;}
     claims=[...claims,id];notice=row.n+' marked taken. Path unchanged.';
   }
   function simulate(id: string){

@@ -1,6 +1,9 @@
 
 import { prepareBudgetFrontier } from './pickBudget.ts';
 
+import type { MegaOwnership } from '../../shared/types.ts';
+import { draftClaim } from './draftOwnership.ts';
+
 export type PickCandidate = {
   id: string;
   name: string;
@@ -24,6 +27,7 @@ export interface PickOddsInput {
   turns: string[];
   target: string;
   trials?: number;
+  megaOwnership?: MegaOwnership;
 }
 
 const strategies = [
@@ -33,7 +37,7 @@ const strategies = [
 ] as const;
 
 export const MAX_INTERVENING_PICKS = 16;
-type CoachState = PickCoach & { covered: Set<string> };
+type CoachState = PickCoach & { covered: Set<string>; species: Set<string> };
 type Choice = { row: PickCandidate; fit: number; scarce: number; cost: number; opportunity: number; reservePressure: number };
 export type PickModel = 'ratio' | 'reserve' | 'frontier' | 'blend';
 type PickOptions = { model?: PickModel; limit?: number };
@@ -49,10 +53,10 @@ function seededRandom(key: string) {
   };
 }
 
-function feasible(pool: PickCandidate[], taken: Set<string>, coach: CoachState) {
+function feasible(pool: PickCandidate[], unavailable: (row: PickCandidate) => boolean, coach: CoachState) {
   const remaining = coach.remainingPoints;
   if (remaining === null || coach.remainingSlots < 1) return [];
-  const all = pool.filter(row => !taken.has(row.species) && row.points <= remaining);
+  const all = pool.filter(row => !unavailable(row) && row.points <= remaining);
   const minimumBySpecies = new Map<string, number>();
   for (const row of all) minimumBySpecies.set(row.species, Math.min(row.points, minimumBySpecies.get(row.species) ?? Infinity));
   if (minimumBySpecies.size < coach.remainingSlots) return [];
@@ -130,12 +134,16 @@ export function nextPickOdds(input: PickOddsInput, { model = 'blend', limit = 3 
   const pool = [...input.pool].filter(row => Number.isFinite(row.points) && row.points > 0 && Number.isFinite(row.strength))
     .sort((a,b) => a.id.localeCompare(b.id));
   const rowById = new Map(input.pool.map(row=>[row.id,row]));
-  const taken = new Set(input.coaches.flatMap(coach=>coach.rosterSpecies ?? coach.roster.map(id => rowById.get(id)?.species ?? id)));
+  const species = (coach: PickCoach, id: string, index: number) => coach.rosterSpecies?.[index] ?? rowById.get(id)?.species ?? id;
+  const claim = (id: string, species: string) => draftClaim(id, species, input.megaOwnership ?? 'species');
+  const claims = new Map(pool.map(row => [row.id, claim(row.id, row.species)]));
+  const taken = new Set(input.coaches.flatMap(coach => coach.roster.map((id, i) => claim(id, species(coach,id,i)))));
   const usesFrontier = model === 'frontier' || model === 'blend';
   const frontier = usesFrontier && ordered.some(id => coaches.get(id)!.remainingSlots > 1)
     ? prepareBudgetFrontier(pool) : null;
   const base = new Map(input.coaches.filter(coach => relevant.has(coach.id)).map(coach=>[coach.id,{
     ...coach,
+    species: new Set(coach.roster.map((id,i) => species(coach,id,i))),
     covered: new Set(coach.roster.flatMap(id=>rowById.get(id)?.roles.map(r=>r.role) ?? [])),
   }]));
   const rand = seededRandom(JSON.stringify([ordered, input.coaches.map(c=>[c.id,c.remainingPoints,c.remainingSlots,c.roster])]));
@@ -145,14 +153,15 @@ export function nextPickOdds(input: PickOddsInput, { model = 'blend', limit = 3 
 
   for (let trial=0; trial<trials; trial++) {
     const simulation = new Set(taken);
-    const state = new Map([...base].map(([id,coach]) => [id,{...coach,covered:new Set(coach.covered)}]));
+    const state = new Map([...base].map(([id,coach]) => [id,{...coach,covered:new Set(coach.covered),species:new Set(coach.species)}]));
     const policy = new Map([...state.keys()].map(id=>[id,strategies[Math.floor(rand()*strategies.length)]]));
     for (let step=0; step<ordered.length; step++) {
       const id=ordered[step];
       const coach=state.get(id)!;
-      const feasibleRows = feasible(pool,simulation,coach);
+      const unavailable = (row: PickCandidate) => simulation.has(claims.get(row.id)!) || coach.species.has(row.species);
+      const feasibleRows = feasible(pool,unavailable,coach);
       if (!feasibleRows.length) break;
-      const opportunity = frontier?.(simulation, coach.remainingPoints!, coach.remainingSlots - 1) ?? (() => 0);
+      const opportunity = frontier?.(unavailable, coach.remainingPoints!, coach.remainingSlots - 1) ?? (() => 0);
       const choices = features(feasibleRows, coach, opportunity);
       if (step === intervening) {
         completed++;
@@ -167,7 +176,8 @@ export function nextPickOdds(input: PickOddsInput, { model = 'blend', limit = 3 
         break;
       }
       const {row} = choices[draw(distribution(choices,policy.get(id)!,model),rand())];
-      simulation.add(row.species);
+      simulation.add(claims.get(row.id)!);
+      coach.species.add(row.species);
       coach.remainingPoints = coach.remainingPoints! - row.points;
       coach.remainingSlots--;
       for (const {role} of row.roles) coach.covered.add(role);

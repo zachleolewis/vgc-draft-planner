@@ -28,6 +28,7 @@ import {
   rolesOf,
 } from '../../shared/scoring.ts';
 import { normalizeTheme, readTheme, writeTheme, readSpriteTheme, writeSpriteTheme, type ThemePreference, type SpriteTheme } from './appearance.ts';
+import { draftClaim } from './draftOwnership.ts';
 import { pinnedRules, replayOwnership, previewTransaction, stabilizeTransactions, type Operation } from './rosterLedger.ts';
 import { editFlowOptions } from './draftFlow.ts';
 import { loadCatalogFeed, saveCatalogFeed } from './db.ts';
@@ -264,7 +265,7 @@ const computed = $derived.by(() => computeAllScores(data, draftState.weights, ev
 
 const roleShortlistedIds = $derived(new Set(Object.values(draftState.roleChains).flat()));
 const pickedIds = $derived.by(() => new Set(draftState.picks.map((p) => p.pokemonId)));
-const pickedSpecies = $derived.by(() => new Set(draftState.picks.map((p) => p.species)));
+const draftClaims = $derived(new Set(draftState.picks.map(p => draftClaim(p.pokemonId, p.species, leagueRules.megaOwnership))));
 const planIds = $derived.by(() => new Set(draftState.planRoster));
 const planSpecies = $derived.by(
   () => new Set(draftState.planRoster.map((id) => dataById.get(id)?.s).filter((s): s is string => Boolean(s)))
@@ -288,6 +289,17 @@ const ownership = $derived(replayOwnership(draftState, effectiveById));
 const rosters = $derived.by(() => draftState.mode === 'pre-draft'
   ? { __you__: draftState.planRoster.slice() } as Record<string, string[]> : ownership.rosters);
 
+const rosterClaimOwners = $derived.by(() => {
+  const claims = new SvelteMap<string, Set<string>>();
+  if (draftState.mode !== 'live') return claims;
+  for (const [coach, ids] of Object.entries(rosters)) for (const id of ids) {
+    const key = draftClaim(id, rosterSpeciesFor(id), leagueRules.megaOwnership);
+    if (!claims.has(key)) claims.set(key, new Set());
+    claims.get(key)!.add(coach);
+  }
+  return claims;
+});
+
 const userCoach = $derived.by<Coach | undefined>(() =>
   draftState.mode === 'pre-draft'
     ? { id: '__you__', name: 'You', isUser: true }
@@ -302,11 +314,11 @@ const selectedRow = $derived.by<CompactRow | null>(() =>
   draftState.selectedId ? (dataById.get(draftState.selectedId) ?? null) : null
 );
 
-const filteredRows = $derived.by(() => availableRows(data, draftState, { planIds, pickedIds, wikiDex }));
+const filteredRows = $derived.by(() => availableRows(data, draftState, { planIds, pickedIds, wikiDex, unavailable: draftConflict }));
 
 const sortedFilteredRows = $derived.by(() => sortedRows(filteredRows, effectiveBoardSort(draftState.filters), computed, wikiDex));
 
-const confidenceCounts = $derived.by(() => confidenceFacetCounts(data, draftState, { planIds, pickedIds, wikiDex }));
+const confidenceCounts = $derived.by(() => confidenceFacetCounts(data, draftState, { planIds, pickedIds, wikiDex, unavailable: draftConflict }));
 
 const filterChips = $derived.by(() => activeFilterChips(draftState.filters, defaultRoles));
 
@@ -711,6 +723,21 @@ export async function selectMon(id: string | null, { recordNavigation = true } =
   return ensurePokemonDetail(id);
 }
 
+/** Draft claims and the selected coach's species limit are separate. */
+export function draftConflict(row: CompactRow, coachId = userCoach?.id, ignoreOwnId?: string, currentOnly = false): string | null {
+  const roster = coachId ? rosters[coachId] ?? [] : [];
+  if (roster.some(id => id !== ignoreOwnId && rosterSpeciesFor(id) === row.s)) {
+    return `${row.s} is already on this coach's roster.`;
+  }
+  if (draftState.mode !== 'live') return null;
+  const key = draftClaim(row.id, row.s, leagueRules.megaOwnership);
+  if ((!currentOnly && draftClaims.has(key)) ||
+    [...(rosterClaimOwners.get(key) ?? [])].some(owner => owner !== coachId)) {
+    return pickedIds.has(row.id) ? 'Already drafted.' : `${row.s} draft rights are already taken.`;
+  }
+  return null;
+}
+
 /** Validate adding a Pokémon in live draft mode for `coachIndex`. Returns error string or null. */
 export function validatePick(row: CompactRow | null | undefined, coachIndex: number): string | null {
   if (!row) return 'Select a Pokémon.';
@@ -721,12 +748,11 @@ export function validatePick(row: CompactRow | null | undefined, coachIndex: num
     return 'No league point cost.';
   }
   if (pickedIds.has(row.id)) return 'Already drafted.';
-  if (pickedSpecies.has(row.s)) {
-    return `${row.s} is already drafted; duplicate species and regional variants are not allowed.`;
-  }
   const coach = draftState.coaches[coachIndex];
   if (!coach) return 'No coach is on the clock.';
   const roster = rosters[coach.id] || [];
+  const conflict = draftConflict(row, coach.id);
+  if (conflict) return conflict;
   if (budgetStatusFor(coach.id) === 'unknown') return 'A historical acquisition price is unknown; the cap cannot be verified.';
   if (roster.length >= pickCount) return `This coach already has ${pickCount} picks.`;
   if (spentFor(coach.id) + row.c > pointCap) {
@@ -1453,9 +1479,10 @@ export const store = {
   get pickedIds() {
     return pickedIds;
   },
-  get pickedSpecies() {
-    return pickedSpecies;
+  get megaOwnership() {
+    return leagueRules.megaOwnership;
   },
+  draftConflict,
   get planIds() {
     return planIds;
   },

@@ -52,7 +52,7 @@ export function suggestTeammates(ctx: TeammateContext, focus: TeammateFocus, spe
   const before = completionPrices(pool, claimed);
   const alreadyRostered = anchor && roster.some(row => row.id === anchor.id);
   if (!slots) return { message: 'Your roster is full.', candidates: [], openGoals: [], availableModes: [] };
-  if (anchor && !alreadyRostered && (!pricedDraftOption(anchor) || !before.has(anchor.s) || slots < 2 || anchor.c > points)) {
+  if (anchor && !alreadyRostered && (!pricedDraftOption(anchor) || !pool.some(row => row.id === anchor.id) || !before.has(anchor.s) || slots < 2 || anchor.c > points)) {
     return { message: 'This pick and a teammate won’t fit your slots and budget.', candidates: [], openGoals: [], availableModes: [] };
   }
   if (anchor && !alreadyRostered) claimed.add(anchor.s);

@@ -85,7 +85,7 @@
       const row = store.dataById.get(id);
       if (!row || !wikiMatchesType([row], browseType)) return false;
       if (browseFilter === 'draftable') return legal(row);
-      if (browseFilter === 'available') return legal(row) && !takenIds.has(row.id) && !takenSpecies.has(row.s);
+      if (browseFilter === 'available') return legal(row) && !store.draftConflict(row);
       return true;
     }
     if (exactLink) {
@@ -339,8 +339,6 @@
     store.draftState.mode === 'pre-draft' ? store.planIds : store.pickedIds
   );
 
-  const takenSpecies = $derived(new Set([...takenIds].map(id => store.dataById.get(id)?.s).filter(Boolean)));
-
   const budgetLeft = $derived(
     store.userCoach ? store.pointCap - store.spentFor(store.userCoach.id) : store.pointCap
   );
@@ -348,7 +346,7 @@
   const matches = $derived(
     resolved
       ? matchingPoolForWiki({
-          data: legalPool,
+          data: store.wikiPrefs.onlyAvailable ? legalPool.filter(row => !store.draftConflict(row)) : legalPool,
           wikiDex,
           kind: resolved.kind,
           resolvedId: resolved.id,
