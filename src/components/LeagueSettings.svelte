@@ -2,9 +2,26 @@
   import { store } from '../lib/state.svelte.ts';
   import { leagueFromCsv, LEAGUE_FILE_LIMIT, type LeaguePack } from '../lib/leaguePacks.ts';
 
-  import type { MegaOwnership } from '../../shared/types.ts';
+  import type { FormOwnership } from '../../shared/types.ts';
 
-  let megaOwnership = $state<MegaOwnership>('split');
+  const categories = [
+    ['genderOwnership', 'Male and female forms'],
+    ['regionalOwnership', 'Regional forms'],
+    ['megaOwnership', 'Mega forms'],
+    ['otherFormOwnership', 'Other forms'],
+  ] as const;
+  let ownership = $state<FormOwnership>({});
+  let editingOwnership = $state(false);
+  const loadOwnership = (rules: FormOwnership) =>
+    Object.fromEntries(categories.map(([field]) => [field, rules[field] ?? 'species']));
+
+  function saveOwnership() {
+    try {
+      store.saveLeagueOwnership(ownership);
+      editingOwnership = false;
+      error = '';
+    } catch (e) { error = (e as Error).message; }
+  }
   let editing = $state(false);
   let name = $state('');
   let pointCap = $state<number | undefined>(undefined);
@@ -22,7 +39,8 @@
   function begin() {
     const pack = store.currentLeague;
     name = pack.name + ' Copy';
-    megaOwnership = pack.megaOwnership ?? 'split';
+    ownership = loadOwnership(pack);
+    editingOwnership = false;
     pointCap = pack.pointCap; pickCount = pack.pickCount; coachCount = pack.coachCount;
     freeAgentLimit = pack.freeAgentLimit; tradeLimitPerPartner = pack.tradeLimitPerPartner;
     minPickCount = pack.minPickCount; draftNotes = pack.draftNotes ?? '';
@@ -32,7 +50,7 @@
     try {
       error = '';
       const rules = { name, regulation: store.currentLeague.regulation, pointCap, pickCount, coachCount,
-        freeAgentLimit, tradeLimitPerPartner, megaOwnership, minPickCount, draftNotes: draftNotes.trim() || undefined } as LeaguePack;
+        freeAgentLimit, tradeLimitPerPartner, ...ownership, minPickCount, draftNotes: draftNotes.trim() || undefined } as LeaguePack;
       const raw = csv.trim() ? leagueFromCsv(csv, rules, store.catalogRows)
         : { ...rules, schemaVersion: 1, entries: store.currentLeague.entries };
       preview = store.reviewLeaguePack(raw);
@@ -53,7 +71,8 @@
       if (json) {
         preview = store.reviewLeaguePack(JSON.parse(body));
         const pack = preview.pack;
-        megaOwnership = pack.megaOwnership ?? 'species';
+        ownership = loadOwnership(pack);
+        editingOwnership = false;
         name = pack.name; pointCap = pack.pointCap; pickCount = pack.pickCount;
         coachCount = pack.coachCount; freeAgentLimit = pack.freeAgentLimit; tradeLimitPerPartner = pack.tradeLimitPerPartner;
         minPickCount = pack.minPickCount; draftNotes = pack.draftNotes ?? '';
@@ -77,7 +96,7 @@
   <label class="field">Active league
     <select value={store.activeLeagueId} onchange={(event) => {
       if (!store.switchLeague(event.currentTarget.value)) event.currentTarget.value = store.activeLeagueId;
-      ++request; preview = null; editing = false;
+      ++request; preview = null; editing = false; editingOwnership = false;
     }}>
       <option value="">{store.defaultLeague.name} (Built-in)</option>
       {#each store.leagueSlots as slot (slot.id)}
@@ -86,12 +105,13 @@
     </select>
   </label>
   <p class="help">{store.currentLeague.regulation} · {store.currentLeague.coachCount} coaches · {store.currentLeague.pointCap} points · {store.currentLeague.pickCount} picks · separate draft saves</p>
-  <p class="help">Mega ownership: {store.currentLeague.megaOwnership === 'split' ? 'Separate draft picks' : 'Shared species lock'}.</p>
+  <p class="help">Separate draft picks: {categories.filter(([field]) => store.formOwnership[field] === 'split').map(([,label]) => label).join(', ') || 'None'}. Remaining categories share a lock.</p>
   {#if store.currentLeague.draftNotes}<p class="help">{store.currentLeague.draftNotes}</p>{/if}
   {#if store.currentLeague.minPickCount && store.currentLeague.minPickCount !== store.currentLeague.pickCount}
     <p class="help">League allows {store.currentLeague.minPickCount}–{store.currentLeague.pickCount} picks. Live tracking uses {store.currentLeague.pickCount} slots per coach.</p>
   {/if}
   <div class="actions">
+    {#if store.activeLeagueId}<button type="button" class="btn small" onclick={() => { ownership = loadOwnership(store.formOwnership); editingOwnership = true; editing = false; preview = null; error = ''; }}>Edit form ownership</button>{/if}
     <button type="button" class="btn small" onclick={begin}>Create league</button>
     <button type="button" class="btn small" onclick={() => store.exportLeaguePack()}>Export league JSON</button>
   </div>
@@ -100,7 +120,15 @@
   </div>
   <p class="help">One league JSON: rules and form prices, no picks or notes.</p>
 
+  {#if editingOwnership}
+    {@render ownershipFields()}
+    <div class="actions">
+      <button type="button" class="btn" onclick={saveOwnership}>Save form ownership</button>
+      <button type="button" class="btn small" onclick={() => { editingOwnership = false; error = ''; }}>Cancel</button>
+    </div>
+  {/if}
   {#if editing}
+    {@render ownershipFields()}
     <div class="fields">
       <label class="field">League name <input maxlength="80" bind:value={name} /></label>
       <label class="field">Point cap <input type="number" min="1" max="100000" step="1" bind:value={pointCap} /></label>
@@ -110,12 +138,6 @@
       <label class="field">Trade limit per partner <input type="number" min="0" max="999" step="1" bind:value={tradeLimitPerPartner} /></label>
     </div>
     <div class="fields">
-      <label class="field">Mega ownership
-        <select bind:value={megaOwnership}>
-          <option value="split">Separate draft picks</option>
-          <option value="species">Shared species lock</option>
-        </select>
-      </label>
       <label class="field">Minimum picks (optional) <input type="number" min="1" max={pickCount ?? 99} step="1" bind:value={minPickCount} /></label>
       <label class="field">Draft notes (optional) <input maxlength="600" bind:value={draftNotes} /></label>
     </div>
@@ -154,6 +176,21 @@
   {/if}
   {#if error}<p role="alert" class="error">{error}</p>{/if}
 </section>
+
+{#snippet ownershipFields()}
+  <fieldset class="fields">
+    <legend>Form ownership</legend>
+    {#each categories as [field, label] (field)}
+      <label class="field">{label}
+        <select bind:value={ownership[field]}>
+          <option value="split">Separate draft picks</option>
+          <option value="species">Shared draft lock</option>
+        </select>
+      </label>
+    {/each}
+    <p class="help">Draft rights only. A Mega still shares its base form’s slot on the same roster.</p>
+  </fieldset>
+{/snippet}
 
 <style>
   section { container-type: inline-size; min-width: 0; }

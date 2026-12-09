@@ -1,7 +1,7 @@
 import type { CompactRow, DraftState, LiveLeagueRules, RuntimeConfig, TransactionRecord } from '../../shared/types.ts';
 import { PICK_COUNT_DEFAULT, POINT_CAP_DEFAULT, legal } from '../../shared/scoring.ts';
 
-import { draftClaim, isMegaOwnership } from './draftOwnership.ts';
+import { draftClaim, isMegaOwnership, rosterClaim } from './draftOwnership.ts';
 
 const int = (value: unknown, fallback: number, minimum = 1) =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum ? value : fallback;
@@ -11,6 +11,9 @@ export function pinnedRules(raw: unknown, config?: RuntimeConfig | null): LiveLe
   const cfg = config?.leagueRules;
   return {
     megaOwnership: isMegaOwnership(fields.megaOwnership) ? fields.megaOwnership : cfg?.megaOwnership ?? 'split',
+    genderOwnership: isMegaOwnership(fields.genderOwnership) ? fields.genderOwnership : cfg?.genderOwnership ?? 'split',
+    regionalOwnership: isMegaOwnership(fields.regionalOwnership) ? fields.regionalOwnership : cfg?.regionalOwnership ?? 'species',
+    otherFormOwnership: isMegaOwnership(fields.otherFormOwnership) ? fields.otherFormOwnership : cfg?.otherFormOwnership ?? 'species',
     pointCap: int(fields.pointCap, int(cfg?.pointCap, POINT_CAP_DEFAULT)),
     pickCount: int(fields.pickCount, int(cfg?.pickCount, PICK_COUNT_DEFAULT)),
     freeAgentLimit: int(fields.freeAgentLimit, int(cfg?.freeAgentLimit, 5, 0), 0),
@@ -128,8 +131,8 @@ export function previewTransaction(
       ids.some((id) => {
         if (coach === user && id === drop) return false;
         const species = ledger.terms.get(id)?.species ?? rows.get(id)?.s ?? id;
-        return id === add || (coach === user && species === row.s) ||
-          draftClaim(id, species, rules.megaOwnership) === draftClaim(add, row.s, rules.megaOwnership);
+        return id === add || (coach === user && rosterClaim(id, species, rules) === rosterClaim(add, row.s, rules)) ||
+          draftClaim(id, species, rules) === draftClaim(add, row.s, rules);
       })
     );
     if (owner)
@@ -173,7 +176,7 @@ export function previewTransaction(
     return reject('This trade would put a roster over ' + rules.pointCap + ' points.');
   // Also reject invalid (e.g. imported) same-species rosters surviving the exchange.
   for (const ids of [roster.map((id) => (id === give ? get : id)), partner.map((id) => (id === get ? give : id))])
-    if (new Set(ids.map((id) => ledger.terms.get(id)?.species ?? id)).size !== ids.length)
+    if (new Set(ids.map((id) => rosterClaim(id, ledger.terms.get(id)?.species ?? rows.get(id)?.s ?? id, rules))).size !== ids.length)
       return reject('Trade would duplicate a species on a roster.');
   return { ok: true, before, after: before + delta, partnerBefore, partnerAfter: partnerBefore - delta };
 }

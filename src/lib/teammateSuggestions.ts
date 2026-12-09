@@ -12,6 +12,7 @@ export interface TeammateContext {
   pool: readonly CompactRow[];
   roster: readonly CompactRow[];
   claimed: ReadonlySet<string>;
+  keyFor?: (row: CompactRow) => string;
   goals: readonly string[];
   points: number;
   slots: number;
@@ -47,19 +48,19 @@ function roleEvidence(row: CompactRow, role: string): RoleEvidence {
 }
 
 export function suggestTeammates(ctx: TeammateContext, focus: TeammateFocus, specificGoal = '', specificMode = '') {
-  const { pool, roster, points, slots, anchor } = ctx;
-  const claimed = new Set([...ctx.claimed, ...roster.map(row => row.s)]);
-  const before = completionPrices(pool, claimed);
+  const { pool, roster, points, slots, anchor, keyFor = (row: CompactRow) => row.s } = ctx;
+  const claimed = new Set([...ctx.claimed, ...roster.map(keyFor)]);
+  const before = completionPrices(pool, claimed, undefined, keyFor);
   const alreadyRostered = anchor && roster.some(row => row.id === anchor.id);
   if (!slots) return { message: 'Your roster is full.', candidates: [], openGoals: [], availableModes: [] };
-  if (anchor && !alreadyRostered && (!pricedDraftOption(anchor) || !pool.some(row => row.id === anchor.id) || !before.has(anchor.s) || slots < 2 || anchor.c > points)) {
+  if (anchor && !alreadyRostered && (!pricedDraftOption(anchor) || !pool.some(row => row.id === anchor.id) || !before.has(keyFor(anchor)) || slots < 2 || anchor.c > points)) {
     return { message: 'This pick and a teammate won’t fit your slots and budget.', candidates: [], openGoals: [], availableModes: [] };
   }
-  if (anchor && !alreadyRostered) claimed.add(anchor.s);
+  if (anchor && !alreadyRostered) claimed.add(keyFor(anchor));
   const team = anchor && !alreadyRostered ? [...roster, anchor] : [...roster];
   const slotsLeft = slots - Number(Boolean(anchor && !alreadyRostered));
   const budget = points - (anchor && !alreadyRostered ? anchor.c ?? 0 : 0);
-  const prices = anchor && !alreadyRostered ? completionPrices(pool, claimed) : before;
+  const prices = anchor && !alreadyRostered ? completionPrices(pool, claimed, undefined, keyFor) : before;
   const openGoals = [...new Set(ctx.goals)].filter(goal => !team.some(row => roleMatches(row, goal)));
   const goals = specificGoal ? openGoals.filter(goal => goal === specificGoal) : openGoals;
 
@@ -83,8 +84,8 @@ export function suggestTeammates(ctx: TeammateContext, focus: TeammateFocus, spe
   }).filter(mode => !mode.active && (mode.setters.length || mode.payoffs.length));
   const modes = specificMode ? unfinishedModes.filter(mode => mode.name === specificMode) : unfinishedModes;
   const candidates = pool.flatMap(row => {
-    if (!pricedDraftOption(row) || claimed.has(row.s)) return [];
-    const reserve = pointsToFill(prices, slotsLeft - 1, row.s);
+    if (!pricedDraftOption(row) || claimed.has(keyFor(row))) return [];
+    const reserve = pointsToFill(prices, slotsLeft - 1, keyFor(row));
     const left = budget - row.c;
     if (reserve == null || left < reserve) return [];
     const gaps = goals.filter(goal => roleMatches(row, goal)).map(goal => ({ goal, ...roleEvidence(row, goal) }));

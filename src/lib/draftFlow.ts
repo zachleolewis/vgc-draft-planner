@@ -1,5 +1,5 @@
 import { roleLabel } from './roleLabel.ts';
-import type { CompactRow, DraftFlowBranch, DraftFlowFilter, DraftFlowOption, DraftFlowPlan, DraftState, MegaOwnership, WikiDex } from '../../shared/types.ts';
+import type { CompactRow, DraftFlowBranch, DraftFlowFilter, DraftFlowOption, DraftFlowPlan, DraftState, FormOwnership, MegaOwnership, WikiDex } from '../../shared/types.ts';
 import { typesOf } from '../../shared/scoring.ts';
 import { matchesBoardQuery, parseBoardQuery } from './boardSearch.ts';
 import { completionPrices, pointsToFill, pricedDraftOption } from './draftWorkbench.ts';
@@ -8,7 +8,7 @@ import { formsCanPair } from './battleMega.ts';
 import { defenseCoverage, type CoverageType } from './typingCoverage.ts';
 import { teammateModes } from './teammateSuggestions.ts';
 
-import { draftClaim } from './draftOwnership.ts';
+import { draftClaim, rosterClaim } from './draftOwnership.ts';
 
 export type FlowOptionInput =
   | { kind: 'pick'; pokemonId: string }
@@ -20,6 +20,7 @@ export interface FlowContext {
   takenIds?: readonly string[];
   takenSpecies?: readonly string[];
   megaOwnership?: MegaOwnership;
+  formOwnership?: FormOwnership;
   ownUnpictured?: readonly string[];
   /** Exact committed prefix only: hypothetical suffixes still use current catalog prices. */
   committed?: readonly Pick<DraftState['picks'][number],'pokemonId'|'species'|'cost'>[];
@@ -153,7 +154,7 @@ export function editFlowOptions(
 }
 
 /** Branches use the canonical ledger, not planning drafts, display order, or roster trades. */
-export function flowLiveContext(state: Pick<DraftState, 'mode' | 'picks' | 'coaches' | 'userIndex'>, policy: MegaOwnership = 'species') {
+export function flowLiveContext(state: Pick<DraftState, 'mode' | 'picks' | 'coaches' | 'userIndex'>, policy: MegaOwnership | FormOwnership = 'species') {
   if (state.mode !== 'live') return { path: [], takenIds: [], takenSpecies: [], round: 1 };
   const mine = state.coaches[state.userIndex]?.id;
   const own = state.picks.filter(pick => pick.coachId === mine);
@@ -179,8 +180,10 @@ function prepare(context: FlowContext) {
   const rows = new Map(context.rows.map(row => [row.id, row]));
   const roster = context.path.map(id => rows.get(id)).filter((row): row is CompactRow => Boolean(row));
   const facts=flowPathFacts(context.path,rows,context.committed);
-  const mine = new Set(facts.flatMap(f=>f.species?[f.species]:[]));
-  const claim = (id: string, species: string) => draftClaim(id, species, context.megaOwnership ?? 'species');
+  const policy = context.formOwnership ?? { megaOwnership: context.megaOwnership ?? 'species' };
+  const keyFor = (row: CompactRow) => rosterClaim(row.id, row.s, policy);
+  const mine = new Set(facts.flatMap((f,i)=>f.species?[rosterClaim(context.path[i], f.species, policy)]:[]));
+  const claim = (id: string, species: string) => draftClaim(id, species, policy);
   const takenIds = new Set(context.takenIds ?? []);
   const taken = new Set([...(context.takenSpecies ?? []),
     ...[...takenIds].map(id => claim(id, rows.get(id)?.s ?? id))]);
@@ -188,23 +191,23 @@ function prepare(context: FlowContext) {
   const unavailable = (row: CompactRow) => takenIds.has(row.id) || taken.has(claim(row.id, row.s));
   const budget = context.pointCap - facts.reduce((sum, f) => sum + f.cost, 0);
   return {
-    rows, roster, mine, unavailable, budget, ownUnpictured,
+    rows, roster, mine, unavailable, budget, ownUnpictured, keyFor,
     invalidPath: facts.some(f=>!f.valid) || mine.size !== context.path.length,
     takenPath: context.path.some((id, i) => takenIds.has(id) || taken.has(claim(id, facts[i].species ?? id))),
     slots: Math.max(0, context.pickCount - context.path.length),
-    prices: completionPrices(context.rows, new Set([...mine, ...ownUnpictured]), unavailable),
+    prices: completionPrices(context.rows, new Set([...mine, ...ownUnpictured]), unavailable, keyFor),
   };
 }
 
 function availability(id: string, work: ReturnType<typeof prepare>): FlowAvailability {
-  const { rows, mine, unavailable, prices, slots, budget, invalidPath, takenPath } = work;
+  const { rows, mine, unavailable, prices, slots, budget, invalidPath, takenPath, keyFor } = work;
   const row = rows.get(id);
   const pointsLeft = budget - (row?.c ?? 0);
-  const reserve = row && slots > 0 ? pointsToFill(prices, slots - 1, row.s) : null;
+  const reserve = row && slots > 0 ? pointsToFill(prices, slots - 1, keyFor(row)) : null;
   const reason = !row ? 'Form not in catalog.' :
     !pricedDraftOption(row) ? 'No legal price for this form.' :
-    mine.has(row.s) ? 'Species already on this path.' :
-    work.ownUnpictured.has(row.s) ? 'Already on your drafted roster.' :
+    mine.has(keyFor(row)) ? 'Species already on this path.' :
+    work.ownUnpictured.has(keyFor(row)) ? 'Already on your drafted roster.' :
     unavailable(row) ? 'Drafted by another coach.' :
     takenPath ? 'Another coach took an earlier pick on this path.' :
     invalidPath ? 'Path has a missing, unpriced, or duplicate pick.' :

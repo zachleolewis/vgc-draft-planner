@@ -1,8 +1,8 @@
 
 import { prepareBudgetFrontier } from './pickBudget.ts';
 
-import type { MegaOwnership } from '../../shared/types.ts';
-import { draftClaim } from './draftOwnership.ts';
+import type { FormOwnership, MegaOwnership } from '../../shared/types.ts';
+import { draftClaim, rosterClaim } from './draftOwnership.ts';
 
 export type PickCandidate = {
   id: string;
@@ -28,6 +28,7 @@ export interface PickOddsInput {
   target: string;
   trials?: number;
   megaOwnership?: MegaOwnership;
+  formOwnership?: FormOwnership;
 }
 
 const strategies = [
@@ -131,19 +132,21 @@ export function nextPickOdds(input: PickOddsInput, { model = 'blend', limit = 3 
   if ([...relevant].some(id => !coaches.has(id) || coaches.get(id)!.remainingPoints === null))
     return empty('A coach in this turn sequence has an unknown budget.');
 
-  const pool = [...input.pool].filter(row => Number.isFinite(row.points) && row.points > 0 && Number.isFinite(row.strength))
+  const legalPool = [...input.pool].filter(row => Number.isFinite(row.points) && row.points > 0 && Number.isFinite(row.strength))
     .sort((a,b) => a.id.localeCompare(b.id));
   const rowById = new Map(input.pool.map(row=>[row.id,row]));
   const species = (coach: PickCoach, id: string, index: number) => coach.rosterSpecies?.[index] ?? rowById.get(id)?.species ?? id;
-  const claim = (id: string, species: string) => draftClaim(id, species, input.megaOwnership ?? 'species');
-  const claims = new Map(pool.map(row => [row.id, claim(row.id, row.species)]));
+  const policy = input.formOwnership ?? { megaOwnership: input.megaOwnership ?? 'species' };
+  const claim = (id: string, species: string) => draftClaim(id, species, policy);
+  const claims = new Map(legalPool.map(row => [row.id, claim(row.id, row.species)]));
+  const pool = legalPool.map(row => ({...row, species: rosterClaim(row.id, row.species, policy)}));
   const taken = new Set(input.coaches.flatMap(coach => coach.roster.map((id, i) => claim(id, species(coach,id,i)))));
   const usesFrontier = model === 'frontier' || model === 'blend';
   const frontier = usesFrontier && ordered.some(id => coaches.get(id)!.remainingSlots > 1)
     ? prepareBudgetFrontier(pool) : null;
   const base = new Map(input.coaches.filter(coach => relevant.has(coach.id)).map(coach=>[coach.id,{
     ...coach,
-    species: new Set(coach.roster.map((id,i) => species(coach,id,i))),
+    species: new Set(coach.roster.map((id,i) => rosterClaim(id, species(coach,id,i), policy))),
     covered: new Set(coach.roster.flatMap(id=>rowById.get(id)?.roles.map(r=>r.role) ?? [])),
   }]));
   const rand = seededRandom(JSON.stringify([ordered, input.coaches.map(c=>[c.id,c.remainingPoints,c.remainingSlots,c.roster])]));

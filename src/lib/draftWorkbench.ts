@@ -8,11 +8,12 @@ export function pricedDraftOption(row: CompactRow): row is PickOption {
 }
 
 /** Cheapest legal form of each available species, ordered for budget feasibility. */
-export function completionPrices(pool: readonly CompactRow[], claimed: ReadonlySet<string>, unavailable: (row: CompactRow) => boolean = () => false): Map<string, number> {
+export function completionPrices(pool: readonly CompactRow[], claimed: ReadonlySet<string>, unavailable: (row: CompactRow) => boolean = () => false, keyFor: (row: CompactRow) => string = row => row.s): Map<string, number> {
   const cheapest = new Map<string, number>();
   for (const row of pool) {
-    if (!pricedDraftOption(row) || claimed.has(row.s) || unavailable(row)) continue;
-    if (row.c < (cheapest.get(row.s) ?? Infinity)) cheapest.set(row.s, row.c);
+    const key = keyFor(row);
+    if (!pricedDraftOption(row) || claimed.has(key) || unavailable(row)) continue;
+    if (row.c < (cheapest.get(key) ?? Infinity)) cheapest.set(key, row.c);
   }
   return new Map([...cheapest].sort(([, a], [, b]) => a - b));
 }
@@ -29,8 +30,8 @@ export function pointsToFill(prices: ReadonlyMap<string, number>, slots: number,
   return null;
 }
 
-export function pickFitsCompletion(row: PickOption, prices: ReadonlyMap<string, number>, slots: number, points: number): boolean {
-  if (slots <= 0 || !prices.has(row.s)) return false;
-  const reserved = pointsToFill(prices, slots - 1, row.s);
+export function pickFitsCompletion(row: PickOption, prices: ReadonlyMap<string, number>, slots: number, points: number, key = row.s): boolean {
+  if (slots <= 0 || !prices.has(key)) return false;
+  const reserved = pointsToFill(prices, slots - 1, key);
   return reserved !== null && row.c + reserved <= points;
 }

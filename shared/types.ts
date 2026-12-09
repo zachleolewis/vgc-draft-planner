@@ -256,9 +256,8 @@ export interface RuntimeItemInfo {
 
 export interface RuntimeConfig {
   generated?: string | null;
-  leagueRules?: {
+  leagueRules?: FormOwnership & {
     regulation?: string;
-    megaOwnership?: MegaOwnership;
     pointCap?: number;
     pickCount?: number;
     defaultRoleNeeds?: string[];
@@ -358,8 +357,14 @@ export interface PickRecord {
 
 export type MegaOwnership = 'split' | 'species';
 
-export interface LiveLeagueRules {
+export interface FormOwnership {
   megaOwnership?: MegaOwnership;
+  genderOwnership?: MegaOwnership;
+  regionalOwnership?: MegaOwnership;
+  otherFormOwnership?: MegaOwnership;
+}
+
+export interface LiveLeagueRules extends FormOwnership {
   pointCap: number;
   pickCount: number;
   freeAgentLimit: number;

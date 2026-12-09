@@ -86,7 +86,7 @@
   const left = $derived(store.pointCap - (store.userCoach ? store.spentFor(store.userCoach.id) : 0));
   const slotsLeft = $derived(Math.max(0, store.pickCount - store.userRoster.length));
   const live = $derived(store.draftState.mode === 'live');
-  const prices = $derived(completionPrices(store.data, new Set(), row => Boolean(store.draftConflict(row))));
+  const prices = $derived(completionPrices(store.data, new Set(), row => Boolean(store.draftConflict(row)), store.rosterKeyFor));
   const missing = $derived(Object.keys(store.draftState.roleNeeds ?? {}).filter(name =>
     store.draftState.roleNeeds[name] && !roster.some(row => roleMatches(row,name))));
 
@@ -101,7 +101,7 @@
     if (picked.has(row.id)) return { label: estimate + points(left), detail: 'Already accounted for' };
     if (prospect(row).label === 'Cannot add' || row.c == null) return { label: 'Not applicable' };
     const balance = left - row.c, slots = slotsLeft - 1;
-    const floor = pointsToFill(prices, slots, row.s);
+    const floor = pointsToFill(prices, slots, store.rosterKeyFor(row));
     return { label: estimate + points(balance), detail: slots <= 0 ? 'No slots left'
       : floor == null ? 'Too few unique species left'
       : floor > balance ? (floor - balance) + 'p short of a full roster' : floor + 'p minimum to finish' };

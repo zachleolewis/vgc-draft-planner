@@ -28,7 +28,7 @@ import {
   rolesOf,
 } from '../../shared/scoring.ts';
 import { normalizeTheme, readTheme, writeTheme, readSpriteTheme, writeSpriteTheme, type ThemePreference, type SpriteTheme } from './appearance.ts';
-import { draftClaim } from './draftOwnership.ts';
+import { draftClaim, ownershipFields, rosterClaim } from './draftOwnership.ts';
 import { pinnedRules, replayOwnership, previewTransaction, stabilizeTransactions, type Operation } from './rosterLedger.ts';
 import { editFlowOptions } from './draftFlow.ts';
 import { loadCatalogFeed, saveCatalogFeed } from './db.ts';
@@ -265,11 +265,9 @@ const computed = $derived.by(() => computeAllScores(data, draftState.weights, ev
 
 const roleShortlistedIds = $derived(new Set(Object.values(draftState.roleChains).flat()));
 const pickedIds = $derived.by(() => new Set(draftState.picks.map((p) => p.pokemonId)));
-const draftClaims = $derived(new Set(draftState.picks.map(p => draftClaim(p.pokemonId, p.species, leagueRules.megaOwnership))));
+const draftClaims = $derived(new Set(draftState.picks.map(p => draftClaim(p.pokemonId, p.species, leagueRules))));
 const planIds = $derived.by(() => new Set(draftState.planRoster));
-const planSpecies = $derived.by(
-  () => new Set(draftState.planRoster.map((id) => dataById.get(id)?.s).filter((s): s is string => Boolean(s)))
-);
+const planClaims = $derived(new Set(draftState.planRoster.map(id => rosterClaim(id, rosterSpeciesFor(id), leagueRules))));
 
 const draftOrder = $derived.by(() => {
   const order: Array<{ round: number; coachIndex: number }> = [];
@@ -293,7 +291,7 @@ const rosterClaimOwners = $derived.by(() => {
   const claims = new SvelteMap<string, Set<string>>();
   if (draftState.mode !== 'live') return claims;
   for (const [coach, ids] of Object.entries(rosters)) for (const id of ids) {
-    const key = draftClaim(id, rosterSpeciesFor(id), leagueRules.megaOwnership);
+    const key = draftClaim(id, rosterSpeciesFor(id), leagueRules);
     if (!claims.has(key)) claims.set(key, new Set());
     claims.get(key)!.add(coach);
   }
@@ -456,6 +454,37 @@ export function addLeaguePack(raw: unknown) {
   catch { throw new Error('Browser storage is unavailable or full. League not saved.'); }
   leagueSlots = next;
   return switchLeague(id);
+}
+
+/** Update the current custom league without replacing its slot, picks or saved plans. */
+export function saveLeagueOwnership(policy: Pick<LeaguePack, typeof ownershipFields[number]>) {
+  if (!activePack) throw new Error('Create a custom league to change the built-in rules.');
+  const fields = Object.fromEntries(ownershipFields.map(field => [field, policy[field]]));
+  const pack = validateLeaguePack({ ...activePack, ...fields });
+  const check = (keys: readonly string[], label: string) => {
+    if (new SvelteSet(keys).size !== keys.length) {
+      throw new Error(label + ' contains forms that would share a draft slot. No changes saved.');
+    }
+  };
+  check(draftState.picks.map(p => draftClaim(p.pokemonId, p.species, pack)), 'The draft log');
+  check(Object.values(rosters).flat().map(id => draftClaim(id, rosterSpeciesFor(id), pack)), 'The current rosters');
+  for (const ids of Object.values(rosters)) {
+    check(ids.map(id => rosterClaim(id, rosterSpeciesFor(id), pack)), 'A current roster');
+  }
+  const next = leagueSlots.map(slot => slot.id === activeLeagueId ? {...slot, pack} : slot);
+  const nextState = draftState.mode === 'live' ? {
+    ...draftState, liveLeagueRules: { ...leagueRules, ...fields },
+  } : draftState;
+  try {
+    localStorage.setItem(LEAGUE_KEY, JSON.stringify(next));
+    if (nextState !== draftState && !saveDraftStateToStorage(nextState)) {
+      localStorage.setItem(LEAGUE_KEY, JSON.stringify(leagueSlots));
+      throw new Error('Could not save the draft rules.');
+    }
+  } catch { throw new Error('Could not save these ownership rules.'); }
+  leagueSlots = next;
+  if (nextState !== draftState) draftState = nextState;
+  showToast('Form ownership saved. Picks and plans kept.');
 }
 
 export function exportLeaguePack() {
@@ -723,14 +752,18 @@ export async function selectMon(id: string | null, { recordNavigation = true } =
   return ensurePokemonDetail(id);
 }
 
-/** Draft claims and the selected coach's species limit are separate. */
+function rosterKeyFor(row: Pick<CompactRow, 'id' | 's'>) {
+  return rosterClaim(row.id, row.s, leagueRules);
+}
+
+/** Draft claims and the selected coach's form limit are separate. */
 export function draftConflict(row: CompactRow, coachId = userCoach?.id, ignoreOwnId?: string, currentOnly = false): string | null {
   const roster = coachId ? rosters[coachId] ?? [] : [];
-  if (roster.some(id => id !== ignoreOwnId && rosterSpeciesFor(id) === row.s)) {
+  if (roster.some(id => id !== ignoreOwnId && rosterClaim(id, rosterSpeciesFor(id), leagueRules) === rosterKeyFor(row))) {
     return `${row.s} is already on this coach's roster.`;
   }
   if (draftState.mode !== 'live') return null;
-  const key = draftClaim(row.id, row.s, leagueRules.megaOwnership);
+  const key = draftClaim(row.id, row.s, leagueRules);
   if ((!currentOnly && draftClaims.has(key)) ||
     [...(rosterClaimOwners.get(key) ?? [])].some(owner => owner !== coachId)) {
     return pickedIds.has(row.id) ? 'Already drafted.' : `${row.s} draft rights are already taken.`;
@@ -771,8 +804,8 @@ export function validatePlanAdd(row: CompactRow | null | undefined): string | nu
     return 'No league point cost.';
   }
   if (planIds.has(row.id)) return 'Already on your planned roster.';
-  if (planSpecies.has(row.s)) {
-    return `${row.s} is already in your plan; duplicate species and regional variants are not allowed.`;
+  if (planClaims.has(rosterKeyFor(row))) {
+    return `${row.n} shares a draft slot with a form already in your plan.`;
   }
   if (draftState.planRoster.length >= pickCount) {
     return `Your planning roster already has ${pickCount} picks.`;
@@ -1392,6 +1425,7 @@ export const store = {
   addLeaguePack,
   switchLeague,
   exportLeaguePack,
+  saveLeagueOwnership,
   get configMeta() {
     return configMeta;
   },
@@ -1479,15 +1513,13 @@ export const store = {
   get pickedIds() {
     return pickedIds;
   },
-  get megaOwnership() {
-    return leagueRules.megaOwnership;
+  get formOwnership() {
+    return leagueRules;
   },
+  rosterKeyFor,
   draftConflict,
   get planIds() {
     return planIds;
-  },
-  get planSpecies() {
-    return planSpecies;
   },
   get draftOrder() {
     return draftOrder;

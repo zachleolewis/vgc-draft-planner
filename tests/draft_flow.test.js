@@ -132,3 +132,11 @@ test('flow separates an opposing Mega claim from the same species roster limit',
   assert.match(flowAvailability('Mega Heatran',{...base,path:['Heatran'],takenIds:[]}).reason,/already on this path/);
   assert.match(flowAvailability('Mega Heatran',{...base,takenIds:['Mega Heatran']}).reason,/another coach/);
 });
+
+test('split genders count as different roster slots for completion', () => {
+  const rows = [mon('Indeedee',16),mon('Indeedee-F',14,'',['Normal'],{s:'Indeedee'})];
+  const base = ctx(rows,{formOwnership:{genderOwnership:'split'},pointCap:30,pickCount:2});
+  assert.deepEqual(flowAvailability('Indeedee',base),{reason:null,pointsLeft:14,reserve:14});
+  assert.equal(flowAvailability('Indeedee-F',{...base,path:['Indeedee']}).reason,null);
+  assert.match(flowAvailability('Indeedee',{...base,formOwnership:{genderOwnership:'species'}}).reason,/Too few/);
+});

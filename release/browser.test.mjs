@@ -100,7 +100,8 @@ try {
     const fixture = { schemaVersion: 1, name: 'Eight-coach fixture', regulation: 'M-D',
       coachCount: 8, pointCap: 100, pickCount: 10, minPickCount: 9, freeAgentLimit: 0,
       tradeLimitPerPartner: 0, draftNotes: 'Verify the legendary limit manually.',
-      entries: [{ formId: 'Garchomp', points: 20, status: 'priced' }] };
+      entries: [{ formId: 'Garchomp', points: 20, status: 'priced' },
+        {formId:'Indeedee',points:14,status:'priced'},{formId:'Indeedee-F',points:18,status:'priced'}] };
     const upload = process.env.WAVE_LEAGUE_FILE
       ? process.env.WAVE_LEAGUE_FILE : { name: 'test.league.json', mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(fixture)) };
@@ -130,6 +131,43 @@ try {
 
     const settings = page.getByRole('button', { name: 'Settings', exact: true });
     await settings.click();
+    await page.getByRole('tab', { name: 'Leagues' }).click();
+    await leaguePanel.getByRole('button', { name: 'Edit form ownership' }).click();
+    for (const category of ['Male and female forms','Regional forms','Mega forms','Other forms']) {
+      const control = leaguePanel.getByRole('combobox', {name:category,exact:true});
+      assert.equal(await control.inputValue(),'species');
+      await control.selectOption('split');
+    }
+    await leaguePanel.getByRole('button', { name: 'Save form ownership' }).click();
+    assert.match(await leaguePanel.innerText(),/Separate draft picks: Male and female forms, Regional forms, Mega forms, Other forms/);
+    assert.equal(await chooser.inputValue(), importedId);
+    assert.deepEqual(await page.evaluate(() => window.state.planRoster), ['Garchomp']);
+    await page.reload();
+    await page.waitForFunction(() => window.POINT_CAP === 100);
+    assert.equal(await chooser.inputValue(), importedId);
+    await settings.click();
+    await page.getByRole('tab', { name: 'Leagues' }).click();
+    assert.match(await leaguePanel.innerText(),/Separate draft picks: Male and female forms, Regional forms, Mega forms, Other forms/);
+    await page.evaluate(() => {
+      const state = window.state;
+      const coaches = Array.from({length:8},(_,i)=>({id:'provisional-'+i,name:'Coach '+(i+1)}));
+      window.state = {...state,mode:'live',coaches,userIndex:0,
+        picks:['Indeedee','Indeedee-F'].map((pokemonId,i)=> {
+          const row=window.DATA_BY_ID.get(pokemonId);
+          return {round:1,pokemonId,coachId:coaches[i].id,cost:row.c,species:row.s};
+        })};
+    });
+    await leaguePanel.getByRole('button', { name: 'Edit form ownership' }).click();
+    await leaguePanel.getByRole('combobox', {name:'Male and female forms',exact:true}).selectOption('species');
+    await leaguePanel.getByRole('button', {name:'Save form ownership'}).click();
+    assert.match(await leaguePanel.getByRole('alert').innerText(), /draft log.*No changes saved/i);
+    assert.equal(await page.evaluate(() => window.state.liveLeagueRules.genderOwnership), 'split');
+    assert.equal(await page.evaluate(() => window.state.picks.length), 2);
+    await leaguePanel.getByRole('combobox', {name:'Male and female forms',exact:true}).selectOption('split');
+    await leaguePanel.getByRole('combobox', {name:'Regional forms',exact:true}).selectOption('species');
+    await leaguePanel.getByRole('button', {name:'Save form ownership'}).click();
+    assert.equal(await page.evaluate(() => window.state.liveLeagueRules.regionalOwnership), 'species');
+    assert.equal(await page.evaluate(() => window.state.picks.length), 2);
     await page.getByRole('tab', { name: 'Appearance' }).click();
     const appearance = page.getByRole('tabpanel', { name: 'Appearance' });
     for (const name of ['Amethyst', 'Ember', 'Tidepool', 'Rosewood', 'Honey', 'Glacier']) {
@@ -426,6 +464,28 @@ try {
     await choose('Mega Heatran');
     assert.match(await review.innerText(),/draft rights are already taken/);
     assert.ok(await record.isDisabled(), 'A strict league still rejects the second form');
+
+    const gender = await page.evaluate(() => {
+      const {picks,liveLeagueRules} = window.state;
+      const male = window.DATA_BY_ID.get('Indeedee');
+      const female = window.DATA_BY_ID.get('Indeedee-F');
+      const seed = [{...picks[0],pokemonId:male.id,species:male.s,cost:male.c},...picks.slice(1)];
+      window.state = {...window.state,picks:seed,liveLeagueRules:{...liveLeagueRules,genderOwnership:'species'}};
+      const shared = window.validatePick(female,7);
+      window.state = {...window.state,liveLeagueRules:{...window.state.liveLeagueRules,genderOwnership:'split'}};
+      return {shared,self:window.validatePick(female,0),other:window.validatePick(female,7)};
+    });
+    assert.match(gender.shared,/draft rights are already taken/);
+    assert.equal(gender.self,null);
+    assert.equal(gender.other,null);
+    await choose('Indeedee-F');
+    assert.ok(await record.isEnabled(), 'A separately listed female can be picked after the male');
+    await record.click();
+    await page.waitForFunction(() => window.state.picks.length === 8);
+    await page.reload();
+    await page.waitForFunction(() => window.state?.picks?.length === 8);
+    assert.deepEqual(await page.evaluate(() => window.state.picks.map(p => p.pokemonId).filter(id => /^Indeedee/.test(id))),
+      ['Indeedee','Indeedee-F']);
     await page.close();
   }
   for (const width of [2048, 1024, 390]) {

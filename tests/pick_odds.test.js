@@ -92,3 +92,10 @@ test('split Megas stay on another coach’s board but not their base owner’s f
   assert.deepEqual(nextPickOdds({...input, target:'a', turns:['a']}).picks.map(p=>p.id), ['other']);
   assert.deepEqual(nextPickOdds({...input, megaOwnership:'species', target:'b', turns:['b']}).picks.map(p=>p.id), ['other']);
 });
+
+test('budget feasibility and forecasts use the gender draft rule', () => {
+  const pool = [row('Indeedee',16,.9),row('Indeedee-F',14,.8,'Indeedee')];
+  const input = {pool,coaches:[coach('a',30,2)],target:'a',turns:['a']};
+  assert.equal(nextPickOdds({...input,formOwnership:{genderOwnership:'split'}}).picks.length,2);
+  assert.equal(nextPickOdds({...input,formOwnership:{genderOwnership:'species'}}).picks.length,0);
+});

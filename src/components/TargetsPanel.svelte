@@ -51,7 +51,7 @@
   const mine = $derived(draft.mode === 'pre-draft' ? 'planning roster' : 'roster');
   const names = $derived(new Map(draft.coaches.map(coach => [coach.id, coach.name])));
   const occupants = $derived(targetOccupants(store.rosters, store.dataById, id => names.get(id) ?? id, owner?.id));
-  const prices = $derived(completionPrices(store.data, new Set(), row => Boolean(store.draftConflict(row))));
+  const prices = $derived(completionPrices(store.data, new Set(), row => Boolean(store.draftConflict(row)), store.rosterKeyFor));
   function roleEvidence(row: CompactRow, currentRole:string) {
     const entry = roleEvidenceEntry(roleProfileOf(row), currentRole);
     const evidence = entry?.evidence;
@@ -92,7 +92,7 @@
       label:row.c != null && row.c > points && issue.includes('cap') ? 'Over budget' : 'Unavailable',detail:issue,available:false,
     };
     return {label:'Available',detail:(points-row.c!) + ' points left after pick',available:true,
-      reserveWarning:pricedDraftOption(row) && !pickFitsCompletion(row,prices,slots,points)};
+      reserveWarning:pricedDraftOption(row) && !pickFitsCompletion(row,prices,slots,points,store.rosterKeyFor(row))};
   }
 
   const entries = $derived(new Map(saved.map(id => {

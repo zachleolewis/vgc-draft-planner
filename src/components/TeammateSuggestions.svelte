@@ -23,6 +23,7 @@
     !roleMatches(anchor, goal) ? goal : '');
   const context = $derived({
     pool: store.data.filter(row => roster.some(own => own.id === row.id) || !store.draftConflict(row)), roster, claimed, points, slots, goals, anchor,
+    keyFor: store.rosterKeyFor,
     scoreOf: (id: string) => store.scoreFor(id),
   });
   const allMatches = $derived(suggestTeammates(context, focus, focus === 'roles' ? activeGoal : ''));
