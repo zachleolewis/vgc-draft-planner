@@ -50,7 +50,7 @@
     const coach = turn && store.draftState.coaches[turn.coachIndex];
     if (!coach) return;
     openBoardView('live');
-    reviewSeed = { id, coachId: coach.id, pick: store.draftState.picks.length + 1, token: ++reviewToken };
+    reviewSeed = { id, coachId: coach.id, pick: store.turnCursor + 1, token: ++reviewToken };
   }
 
 

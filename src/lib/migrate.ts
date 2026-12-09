@@ -24,6 +24,7 @@ import { DEFAULT_ROLE_NEEDS, DEFAULT_ROLES, DEFAULT_WEIGHTS, requiredItemFallbac
 import { isRetiredRole, roleAlternatives } from './roleAliases.ts';
 import { normalizeRoleRules } from './roleRules.ts';
 import { DEFAULT_BOARD_SORT, migrateBoardQuery, normalizeBoardSort } from './boardSearch.ts';
+import { normalizePasses } from './draftTurns.ts';
 
 export const CURRENT_STATE_VERSION = 2;
 export const CURRENT_BACKUP_VERSION = 2;
@@ -313,6 +314,7 @@ export function defaultState(cfg?: RuntimeConfig | null): DraftState {
     coaches: [],
     userIndex: 0,
     picks: [],
+    passedTurns: [],
     planRoster: [],
     items: {},
     selectedId: null,
@@ -346,6 +348,8 @@ export function migrateState(raw: unknown, cfg?: RuntimeConfig | null): DraftSta
   const picks = normalizePicks(raw.picks);
   const mode = raw.mode === 'live' || raw.mode === 'pre-draft' ? raw.mode : coaches.length > 0 ? 'live' : 'pre-draft';
 
+  const rules = pinnedRules(raw.liveLeagueRules, cfg);
+  const passedTurns = mode === 'live' ? normalizePasses(raw.passedTurns, picks.length, coaches.length * rules.pickCount) : [];
   const transactions = normalizeTransactions(raw.transactions);
   const userIndex = asNumberOr(raw.userIndex, base.userIndex);
   let battleSix = asStringArray(raw.battleSix);
@@ -368,12 +372,13 @@ export function migrateState(raw: unknown, cfg?: RuntimeConfig | null): DraftSta
   return {
     version: CURRENT_STATE_VERSION,
     mode,
-    ...(mode === 'live' ? {liveLeagueRules: pinnedRules(raw.liveLeagueRules, cfg)} : {}),
+    ...(mode === 'live' ? {liveLeagueRules: rules} : {}),
     lens: normalizeLens(raw.lens),
     evidencePeriod: raw.evidencePeriod === 'archive' || (raw.evidencePeriod !== 'current' && raw.lens === 'smogon') ? 'archive' : 'current',
     coaches,
     userIndex,
     picks,
+    passedTurns,
     planRoster: asStringArray(raw.planRoster),
     items: normalizeStringMap(raw.items),
     selectedId: typeof raw.selectedId === 'string' ? raw.selectedId : null,

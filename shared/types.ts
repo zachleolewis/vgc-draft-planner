@@ -456,6 +456,8 @@ export interface DraftState {
   coaches: Coach[];
   userIndex: number;
   picks: PickRecord[];
+  /** One-based snake turn numbers skipped without selecting a Pokémon. */
+  passedTurns: number[];
   planRoster: string[];
   items: Record<string, string>;
   selectedId: string | null;

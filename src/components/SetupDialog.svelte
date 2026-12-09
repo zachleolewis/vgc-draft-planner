@@ -17,7 +17,7 @@
   );
   const hasExisting = $derived(
     store.draftState.mode === 'live' ||
-      store.draftState.picks.length > 0 ||
+      store.turnCursor > 0 ||
       store.draftState.transactions.length > 0 ||
       store.draftState.battleSix.length > 0
   );

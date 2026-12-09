@@ -41,16 +41,16 @@
       target: coachId,
       formOwnership: { ...store.formOwnership },
       pool,
-      coaches: draft.coaches.map(coach => {
+      coaches: draft.coaches.map((coach, index) => {
         const roster = [...(rosters[coach.id] ?? [])];
-        return { id:coach.id, roster, rosterSpecies:roster.map(id => store.rosterSpeciesFor(id)), remainingSlots:store.pickCount-roster.length,
+        return { id:coach.id, roster, rosterSpecies:roster.map(id => store.rosterSpeciesFor(id)), remainingSlots:Math.max(0, store.pickCount - roster.length - (store.passesBySeat[index] ?? 0)),
           remainingPoints:store.budgetStatusFor(coach.id) === 'unknown' ? null : store.pointCap - store.spentFor(coach.id) };
       }),
-      turns: store.draftOrder.slice(draft.picks.length, draft.picks.length + 17).map(t=>draft.coaches[t.coachIndex]?.id ?? ''),
+      turns: store.draftOrder.slice(store.turnCursor, store.turnCursor + 17).map(t=>draft.coaches[t.coachIndex]?.id ?? ''),
     };
     // Include the requested coach so the model can distinguish a long horizon from no remaining turn.
     if (!input.turns.includes(coachId)) {
-      const remaining = store.draftOrder.findIndex((t, i) => i >= draft.picks.length && draft.coaches[t.coachIndex]?.id === coachId);
+      const remaining = store.draftOrder.findIndex((t, i) => i >= store.turnCursor && draft.coaches[t.coachIndex]?.id === coachId);
       if (remaining >= 0) input.turns.push(coachId);
     }
     worker.postMessage({ id, input });

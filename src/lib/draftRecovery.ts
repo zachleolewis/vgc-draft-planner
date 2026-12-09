@@ -21,6 +21,7 @@ export function describeDraft(s: DraftState): string {
   return [
     s.mode === 'pre-draft' ? 'Pre-draft' : s.completedAt ? 'Completed draft' : 'Live draft',
     quantity(s.picks.length, 'recorded pick'),
+    ...(s.passedTurns.length ? [quantity(s.passedTurns.length, 'pass', 'passes')] : []),
     quantity(s.planRoster.length, 'planned Pokémon', 'planned Pokémon'),
     quantity(s.draftFlow?.branches.length ?? 0, 'flow branch', 'flow branches'),
     quantity(Object.values(s.roleChains).filter((r) => r.length).length, 'populated role list'),
@@ -40,12 +41,15 @@ export function validateRecovery(raw: unknown, cfg: RuntimeConfig | null | undef
     (!Number.isInteger(state.version) || Number(state.version) > CURRENT_STATE_VERSION || Number(state.version) < 1)
   )
     throw new Error('Unsupported draft state version.');
-  for (const k of ['coaches', 'picks', 'planRoster', 'transactions']) {
+  for (const k of ['coaches', 'picks', 'planRoster', 'transactions', 'passedTurns']) {
     if (state[k] != null && !Array.isArray(state[k])) throw new Error('Invalid ' + k + ' list.');
   }
   const value = importFullBackup(raw, cfg);
   if (Array.isArray(state.picks) && state.picks.length !== value.state.picks.length)
     throw new Error('Unreadable pick records. No changes made.');
+  if (Array.isArray(state.passedTurns) && (state.passedTurns.length !== value.state.passedTurns.length ||
+    state.passedTurns.some((turn, index) => turn !== value.state.passedTurns[index])))
+    throw new Error('Unreadable passed turns. No changes made.');
   if (Array.isArray(state.coaches) && state.coaches.length !== value.state.coaches.length)
     throw new Error('Unreadable coach records. No changes made.');
   return value;

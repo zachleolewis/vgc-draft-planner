@@ -531,6 +531,64 @@ try {
       ['Indeedee','Indeedee-F']);
     await page.close();
   }
+
+  for (const width of [1440, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: 940 } });
+    const failures = [];
+    page.on('pageerror', error => failures.push(error.message));
+    await page.goto(origin + base);
+    await page.waitForFunction(() => window.DATA_BY_ID?.has('Heatran'));
+    await page.evaluate(() => {
+      const coaches = Array.from({length:16}, (_,i) => ({id:'pass-coach-'+i,name:'Pass Coach '+(i+1)}));
+      // The first 15 already picked. Seat 16 is on the clock twice at the snake wheel.
+      const legal = window.DATA.filter(row => Number.isFinite(row.c) && row.c > 0 && row.l !== 0 && row.id !== 'Heatran');
+      window.state = {...window.defaultState(),mode:'live',coaches,picks:legal.slice(0,15).map((row,i)=>({
+        pokemonId:row.id,round:1,coachId:coaches[i].id,species:row.s,cost:row.c,
+      }))};
+    });
+    const pass = page.getByRole('button',{name:'Pass turn',exact:true});
+    await pass.waitFor();
+    const buttonBox = await pass.boundingBox();
+    assert.ok(buttonBox && buttonBox.x >= 0 && buttonBox.x + buttonBox.width <= width + 1);
+    assert.match(await page.locator('#currentPick').innerText(), /Round 1.*Pick 16 of 160/);
+    const rosterSnapshot = () => page.evaluate(() => JSON.stringify([window.state.picks,window.state.items]));
+    const before = await rosterSnapshot();
+    await pass.click();
+    assert.match(await page.locator('#currentPick').innerText(), /Round 2.*Pick 17 of 160/);
+    assert.equal(await rosterSnapshot(),before);
+    assert.equal(await page.locator('[data-coach="pass-coach-15"] .scout-pick-budget').innerText(),(115 / 9).toFixed(1));
+    assert.match(await page.getByRole('region',{name:'Recent draft picks'}).innerText(), /#16.*Passed.*Pass Coach 16/s);
+    await page.reload();
+    await pass.waitFor();
+    assert.match(await page.locator('#currentPick').innerText(), /Round 2.*Pick 17 of 160/);
+    await page.getByRole('button',{name:'View history',exact:true}).click();
+    const history = page.getByRole('list',{name:'Recorded draft turns'});
+    assert.match(await history.locator('li[value="16"]').innerText(), /Round 1.*Pass Coach 16.*Passed/s);
+    const download = page.waitForEvent('download');
+    await page.getByRole('button',{name:'Export draft history',exact:true}).click();
+    const payload = JSON.parse(await fs.readFile(await (await download).path(),'utf8'));
+    assert.equal(payload[15].kind,'pass');
+    assert.equal(payload[15].pick,16);
+    assert.ok(!('pokemonId' in payload[15]) && !('cost' in payload[15]));
+    await page.getByRole('button',{name:'Undo pass',exact:true}).click();
+    assert.match(await page.locator('#currentPick').innerText(), /Round 1.*Pick 16 of 160/);
+    assert.equal(await rosterSnapshot(),before);
+    assert.deepEqual(await page.evaluate(() => window.state.passedTurns),[]);
+    if (width === 1440) {
+      await page.evaluate(() => {
+        window.state = {...window.state,liveLeagueRules:{...window.state.liveLeagueRules,pickCount:1}};
+      });
+      await page.getByRole('navigation',{name:'Draft workspace views'}).getByRole('button',{name:'Live',exact:true}).click();
+      await pass.click();
+      assert.equal(await page.locator('#currentPick').innerText(),'All turns recorded');
+      assert.ok(await page.evaluate(() => Boolean(window.state.completedAt)));
+      await page.getByRole('button',{name:'Undo pass',exact:true}).click();
+      assert.equal(await page.evaluate(() => window.state.completedAt),null);
+      assert.match(await page.locator('#currentPick').innerText(), /Pick 16 of 16/);
+    }
+    assert.deepEqual(failures,[]);
+    await page.close();
+  }
   for (const width of [2048, 1024, 390, 320]) {
     const page = await browser.newPage({ viewport: { width, height: 940 } });
     await page.goto(origin + base);

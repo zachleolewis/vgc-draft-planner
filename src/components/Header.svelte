@@ -37,9 +37,10 @@
 
   const isPreDraft = $derived(store.draftState.mode === 'pre-draft');
   const coaches = $derived(store.draftState.coaches);
-  const picks = $derived(store.draftState.picks);
+  const cursor = $derived(store.turnCursor);
+  const lastTurn = $derived(store.turnHistory.at(-1));
   const done = $derived(
-    !isPreDraft && coaches.length > 0 && picks.length === coaches.length * store.pickCount
+    !isPreDraft && coaches.length > 0 && cursor === coaches.length * store.pickCount
   );
   const turn = $derived(store.currentTurn);
 
@@ -55,9 +56,9 @@
     isPreDraft
       ? 'Pre-draft'
       : turn
-        ? `Round ${turn.round} · Pick ${picks.length + 1} of ${coaches.length * store.pickCount}`
+        ? `Round ${turn.round} · Pick ${cursor + 1} of ${coaches.length * store.pickCount}`
         : done
-          ? 'All picks recorded'
+          ? 'All turns recorded'
           : 'Draft not started'
   );
 
@@ -110,14 +111,14 @@
     return coaches.map((coach, index) => {
       const ids = rosters[coach.id] || [];
       const left = store.pointCap - store.spentFor(coach.id);
-      const remainingPicks = store.pickCount - ids.length;
+      const remainingPicks = Math.max(0, store.pickCount - ids.length - (store.passesBySeat[index] ?? 0));
       const budgetStatus = store.budgetStatusFor(coach.id);
       const pointsPerPick = remainingPicks > 0 && budgetStatus !== 'unknown'
         ? (budgetStatus === 'estimated' ? '≈' : '') + (left / remainingPicks).toFixed(1)
         : null;
       const last = ids.length ? store.dataById.get(ids[ids.length - 1]) ?? null : null;
       const next = order.find(
-        (x, orderIdx) => x.coachIndex === index && orderIdx >= picks.length
+        (x, orderIdx) => x.coachIndex === index && orderIdx >= cursor
       );
       return {
         coach,
@@ -183,10 +184,10 @@
       class:hidden={isPreDraft}
       id="undoBtn"
       type="button"
-      disabled={!picks.length || store.draftState.transactions.length > 0}
+      disabled={!cursor || store.draftState.transactions.length > 0}
       onclick={() => store.undoPick()}
     >
-      {picks.length ? 'Undo pick: ' + (store.dataById.get(picks.at(-1)?.pokemonId ?? '')?.n ?? picks.at(-1)?.pokemonId ?? 'last pick') : 'Undo pick'}
+      {lastTurn?.kind === 'pass' ? 'Undo pass' : lastTurn ? 'Undo pick: ' + (store.dataById.get(lastTurn.pokemonId)?.n ?? lastTurn.pokemonId) : 'Undo pick'}
     </button>
     <button
       class="btn small"
@@ -243,7 +244,7 @@
   <div class="metric">
     <div class="label">Draft progress</div>
     <div id="draftProgress" class="value">
-      {isPreDraft ? 'PRE' : `${picks.length} / ${coaches.length * store.pickCount}`}
+      {isPreDraft ? 'PRE' : `${cursor} / ${coaches.length * store.pickCount}`}
     </div>
     <div id="draftProgressSub" class="sub">
       {isPreDraft

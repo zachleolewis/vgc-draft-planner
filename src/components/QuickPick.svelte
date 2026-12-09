@@ -71,7 +71,7 @@
 
   function record() {
     if (!pickedOption || reason || changedReview || store.draftState.mode !== 'live' ||
-        store.currentTurn?.coachIndex !== coachIndex || store.draftState.picks.length + 1 !== pickNumber) return;
+        store.currentTurn?.coachIndex !== coachIndex || store.turnCursor + 1 !== pickNumber) return;
     if (store.draftForCoach(pickedOption.id, coachIndex)) {
       chosen = null;
       query = '';

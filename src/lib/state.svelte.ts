@@ -36,6 +36,7 @@ import { normalizeTheme, readTheme, writeTheme, readSpriteTheme, writeSpriteThem
 import { draftClaim, ownershipFields, rosterClaim } from './draftOwnership.ts';
 import { pinnedRules, replayOwnership, previewTransaction, stabilizeTransactions, type Operation } from './rosterLedger.ts';
 import { editFlowOptions } from './draftFlow.ts';
+import { recordedTurns, snakeOrder } from './draftTurns.ts';
 import { loadCatalogFeed, saveCatalogFeed } from './db.ts';
 import {
   applyCatalogPayload,
@@ -287,19 +288,18 @@ const draftClaims = $derived(new Set(draftState.picks.map(p => draftClaim(p.poke
 const planIds = $derived.by(() => new Set(draftState.planRoster));
 const planClaims = $derived(new Set(draftState.planRoster.map(id => rosterClaim(id, rosterSpeciesFor(id), leagueRules))));
 
-const draftOrder = $derived.by(() => {
-  const order: Array<{ round: number; coachIndex: number }> = [];
-  for (let round = 1; round <= pickCount; round++) {
-    const slots = draftState.coaches.map((_, i) => i);
-    if (round % 2 === 0) slots.reverse();
-    for (const coachIndex of slots) order.push({ round, coachIndex });
+const draftOrder = $derived(snakeOrder(draftState.coaches.length, pickCount));
+const turnCursor = $derived(draftState.picks.length + draftState.passedTurns.length);
+const passesBySeat = $derived.by(() => {
+  const passes = draftState.coaches.map(() => 0);
+  for (const number of draftState.passedTurns) {
+    const turn = draftOrder[number - 1];
+    if (turn) passes[turn.coachIndex]++;
   }
-  return order;
+  return passes;
 });
-
-const currentTurn = $derived.by(() =>
-  draftState.mode === 'live' ? draftOrder[draftState.picks.length] || null : null
-);
+const turnHistory = $derived(recordedTurns(draftState.picks, draftState.passedTurns, draftOrder, draftState.coaches));
+const currentTurn = $derived(draftState.mode === 'live' ? draftOrder[turnCursor] ?? null : null);
 
 const ownership = $derived(replayOwnership(draftState, effectiveById));
 const rosters = $derived.by(() => draftState.mode === 'pre-draft'
@@ -883,7 +883,7 @@ export function draftForCoach(pokemonId: string | null, coachIndex: number): boo
   const item = requiredItemFor(row);
   if (item) draftState.items = { ...draftState.items, [row.id]: item };
   draftState.selectedId = null;
-  if (draftState.picks.length === draftState.coaches.length * pickCount) {
+  if (turnCursor === draftOrder.length) {
     draftState.completedAt = new SvelteDate().toISOString();
   }
   persistState();
@@ -901,12 +901,31 @@ export function recordPick(): boolean {
   return draftForCoach(draftState.selectedId, turn.coachIndex);
 }
 
-/** Undo the most recent live pick (before transactions begin). */
+/** Record an externally skipped turn, without spending points or claiming a form. */
+export function passTurn(expectedPick: number, expectedCoach: string): boolean {
+  const turn = currentTurn;
+  const coach = turn ? draftState.coaches[turn.coachIndex] : null;
+  if (!coach || coach.id !== expectedCoach || turnCursor + 1 !== expectedPick || draftState.transactions.length) return false;
+  draftState.passedTurns = [...draftState.passedTurns, expectedPick];
+  if (turnCursor === draftOrder.length) draftState.completedAt = new SvelteDate().toISOString();
+  persistState();
+  showToast(coach.name + ' passed pick #' + expectedPick + '.');
+  return true;
+}
+
+/** Undo the most recent live turn (before transactions begin). */
 export function undoPick(): boolean {
-  if (!draftState.picks.length) return false;
+  if (!turnCursor) return false;
   if (draftState.transactions.length) {
     showToast('Undo closes once roster moves begin.', true);
     return false;
+  }
+  if (draftState.passedTurns.at(-1) === turnCursor) {
+    draftState.passedTurns = draftState.passedTurns.slice(0, -1);
+    draftState.completedAt = null;
+    persistState();
+    showToast('Last pass undone.');
+    return true;
   }
   const last = draftState.picks[draftState.picks.length - 1];
   draftState.picks = draftState.picks.slice(0, -1);
@@ -1152,6 +1171,7 @@ export function startLiveDraft(names: string[], userPositionIndex: number): bool
   draftState.liveLeagueRules = pinnedRules(undefined, configMeta);
   draftState.mode = 'live';
   draftState.picks = [];
+  draftState.passedTurns = [];
   draftState.transactions = [];
   draftState.completedAt = null;
   draftState.battleSix = [];
@@ -1554,6 +1574,15 @@ export const store = {
   get planIds() {
     return planIds;
   },
+  get turnCursor() {
+    return turnCursor;
+  },
+  get passesBySeat() {
+    return passesBySeat;
+  },
+  get turnHistory() {
+    return turnHistory;
+  },
   get draftOrder() {
     return draftOrder;
   },
@@ -1605,6 +1634,7 @@ export const store = {
   removeFromPlan,
   draftForCoach,
   recordPick,
+  passTurn,
   undoPick,
   saveToShortlist,
   saveToRoleShortlists,
