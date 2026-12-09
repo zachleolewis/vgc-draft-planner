@@ -384,7 +384,7 @@ try {
     await page.waitForFunction(() => window.DATA_BY_ID?.has('Mega Heatran'));
     await page.evaluate(() => {
       const ids = ['Heatran','Rillaboom','Sneasler','Garchomp','Kingambit','Farigiraf','Froslass-Mega'];
-      const coaches = Array.from({length:16}, (_,i) => ({id:'coach-'+i,name:i===7?'Pancakes':'Coach '+(i+1)}));
+      const coaches = Array.from({length:16}, (_,i) => ({id:'coach-'+i,name:i===7?'Fixture Coach 8':'Coach '+(i+1)}));
       window.state = { ...window.defaultState(), mode:'live', coaches, userIndex:0,
         picks:ids.map((pokemonId,i) => {
           const row = window.DATA_BY_ID.get(pokemonId);
@@ -399,8 +399,8 @@ try {
       await review.waitFor();
     };
     await choose('Mega Heatran');
-    assert.match(await review.innerText(), /Pick 8.*Pancakes/s);
-    assert.ok(await record.isEnabled(), 'Pancakes can draft the separate Mega at pick 8');
+    assert.match(await review.innerText(), /Pick 8.*Fixture Coach 8/s);
+    assert.ok(await record.isEnabled(), 'Fixture Coach 8 can draft the separate Mega at pick 8');
     const rules = await page.evaluate(() => {
       const mega = window.DATA_BY_ID.get('Mega Heatran');
       const before = window.validatePick(mega,0);
