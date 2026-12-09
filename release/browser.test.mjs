@@ -268,7 +268,7 @@ try {
     const boardSprite = boardRow.locator('img').first();
     assert.match(await boardSprite.getAttribute('src'), /assets\/sprites\/pokemon\/garchomp\.png$/);
     assert.ok(await boardSprite.evaluate(async (img) => { await img.decode(); return img.naturalWidth > 0; }));
-    assert.equal(await page.title(), 'CTCL M-D Draft Planner');
+    assert.equal(await page.title(), "Soup's Pokemon Draft League Helper");
     const leagueSelect = page.getByRole('combobox', { name: 'Switch league' });
     assert.equal(await leagueSelect.inputValue(), '');
     assert.equal(await leagueSelect.locator('option:checked').innerText(), 'CTCL M-D');
