@@ -43,8 +43,6 @@ export function buildPeerReport(
   selected: CompactRow,
   pool: readonly CompactRow[],
   computed: ReadonlyMap<string, Pick<ComputedMetrics, 'balanced'>>,
-  takenIds: ReadonlySet<string>,
-  takenSpecies: ReadonlySet<string>,
   requiredRoles: readonly string[] = []
 ): PeerReport {
   const score = displayScore(selected.id, computed);
@@ -65,8 +63,7 @@ export function buildPeerReport(
   if (score == null) return report;
 
   const peers = pool.flatMap((row): ScoutingPeer[] => {
-    if (!legal(row) || !validPrice(row) || row.id === selected.id || row.s === selected.s ||
-        takenIds.has(row.id) || takenSpecies.has(row.s)) return [];
+    if (!legal(row) || !validPrice(row) || row.id === selected.id) return [];
     const peerScore = displayScore(row.id, computed);
     if (peerScore == null) return [];
     return [{

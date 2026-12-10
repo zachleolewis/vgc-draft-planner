@@ -34,7 +34,7 @@ test('import requires exact, distinct viable entries and never turns an unavaila
   assert.throws(() => leagueFromCsv('Pokémon,Points\nRaichu-Alola,4\nraichualola,5', rules, base), /duplicate/i);
   assert.throws(() => leagueFromCsv('Pokémon,Points\nRaichu-Galar,4', rules, base), /unknown form/i);
   assert.throws(() => leagueFromCsv('Pokémon,Points\nRaichu,0', rules, base), /price/i);
-  const sameSpecies = leagueFromCsv('Pokémon,Points\nRaichu,4\nraichualola,5', rules, base);
+  const sameSpecies = leagueFromCsv('Pokémon,Points\nRaichu,4\nraichualola,5', {...rules, regionalOwnership:'species'}, base);
   assert.equal(reviewLeague(sameSpecies, base).cheapest, null);
 });
 test('sharing allowlists rules only and works for the CTCL default', () => {
@@ -61,9 +61,9 @@ test('CTCL defaults to 16 and saved drafts and custom leagues keep their coach c
   assert.equal(leagueFromCatalog(base, practice).coachCount, 2);
 });
 
-test('built-in splits Mega rights and legacy imported packs retain shared rights', () => {
+test('built-in and omitted rules split all forms; explicit shared imports keep shared rights', () => {
   assert.equal(leagueFromCatalog(base,null).megaOwnership,'split');
-  assert.equal(validateLeaguePack({...rules,schemaVersion:1,entries:[]}).megaOwnership,'species');
-  assert.equal(validateLeaguePack({...rules,schemaVersion:1,entries:[],megaOwnership:'split'}).megaOwnership,'split');
+  assert.equal(validateLeaguePack({...rules,schemaVersion:1,entries:[]}).megaOwnership,'split');
+  assert.equal(validateLeaguePack({...rules,schemaVersion:1,entries:[],megaOwnership:'species'}).megaOwnership,'species');
   assert.throws(()=>validateLeaguePack({...rules,schemaVersion:1,entries:[],megaOwnership:'yes'}),/Mega/);
 });

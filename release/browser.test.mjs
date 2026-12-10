@@ -100,6 +100,7 @@ try {
     const fixture = { schemaVersion: 1, name: 'Eight-coach fixture', regulation: 'M-D',
       coachCount: 8, pointCap: 100, pickCount: 10, minPickCount: 9, freeAgentLimit: 0,
       tradeLimitPerPartner: 0, draftNotes: 'Verify the legendary limit manually.',
+      megaOwnership:'species', genderOwnership:'species', regionalOwnership:'species', otherFormOwnership:'species',
       entries: [{ formId: 'Garchomp', points: 20, status: 'priced' },
         {formId:'Indeedee',points:14,status:'priced'},{formId:'Indeedee-F',points:18,status:'priced'}] };
     const upload = process.env.WAVE_LEAGUE_FILE
@@ -456,6 +457,44 @@ try {
 
     assert.equal(await page.evaluate(() => localStorage.getItem('vgc-pages:/repository-name/:ctcl-md-draft-planner-v1')), 'old practice sentinel');
     assert.deepEqual(failures, []);
+    await page.close();
+  }
+
+  for (const width of [1440, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: 940 } });
+    await page.goto(origin + base);
+    await page.waitForFunction(() => window.DATA_BY_ID?.has('Arcanine-Hisui'));
+    await page.evaluate(() => {
+      const coaches = Array.from({length:16}, (_,i) => ({id:'regional-'+i,name:'Regional Coach '+(i+1)}));
+      const hisui = window.DATA_BY_ID.get('Arcanine-Hisui');
+      window.state = {...window.defaultState(),mode:'live',coaches,userIndex:0,
+        liveLeagueRules:{megaOwnership:'split',genderOwnership:'split',regionalOwnership:'species',
+          otherFormOwnership:'species',pointCap:114,pickCount:10,freeAgentLimit:5,tradeLimitPerPartner:2},
+        notes:'Preserve this draft',planRoster:['Rotom-Wash'],
+        picks:[{pokemonId:hisui.id,species:hisui.s,cost:hisui.c,coachId:coaches[0].id,round:1}],
+      };
+    });
+    assert.match(await page.evaluate(() => window.validatePick(window.DATA_BY_ID.get('Arcanine'),1)), /draft rights/);
+    await page.reload();
+    await page.waitForFunction(() => window.state?.picks[0]?.pokemonId === 'Arcanine-Hisui');
+    assert.equal(await page.evaluate(() => window.POINT_CAP), 114);
+    assert.equal(await page.evaluate(() => window.state.notes), 'Preserve this draft');
+    assert.deepEqual(await page.evaluate(() => window.state.planRoster), ['Rotom-Wash']);
+    assert.equal(await page.evaluate(() => window.state.liveLeagueRules.regionalOwnership), 'split');
+    assert.equal(await page.evaluate(() => window.state.liveLeagueRules.otherFormOwnership), 'split');
+    const search = page.locator('#quickPickInput');
+    await search.fill('Arcanine');
+    const options = page.getByRole('list', {name:'Matching Pok\u00e9mon'});
+    assert.match(await options.getByRole('button', { name:'Arcanine 11 pts', exact:true }).innerText(), /11 pts/i);
+    assert.match(await options.getByRole('button', { name:'Arcanine-Hisui Unavailable', exact:true }).innerText(), /Unavailable/i);
+    await search.press('Enter');
+    const review = page.getByRole('region', {name:'Review live pick'});
+    assert.match(await review.innerText(), /Pick 2.*Regional Coach 2/s);
+    await review.getByRole('button', {name:'Record pick',exact:true}).click();
+    await page.reload();
+    await page.waitForFunction(() => window.state?.picks.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.state.picks.map(p => [p.pokemonId,p.coachId,p.cost])),
+      [['Arcanine-Hisui','regional-0',12],['Arcanine','regional-1',11]]);
     await page.close();
   }
 

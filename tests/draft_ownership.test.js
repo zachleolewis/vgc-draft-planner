@@ -26,3 +26,17 @@ test('categories are independent and a Mega links only to its underlying form on
   assert.notEqual(draftClaim('Rotom-Heat','Rotom',{otherFormOwnership:'split'}),draftClaim('Rotom-Wash','Rotom',{otherFormOwnership:'split'}));
   assert.equal(draftClaim('Rotom-Heat','Rotom',{regionalOwnership:'split'}),draftClaim('Rotom-Wash','Rotom',{regionalOwnership:'split'}));
 });
+
+test('all separately priced built-in entries have a distinct draft claim', () => {
+  const { data, config } = require('../release/planner-snapshot.json');
+  const { leagueFromCatalog } = require('../src/lib/leaguePacks.ts');
+  const pack = leagueFromCatalog(data, {leagueRules:config.leagueRules});
+  const priced = new Set(pack.entries.filter(entry => entry.status === 'priced').map(entry => entry.formId));
+  const claims = new Map();
+  for (const row of data.filter(row => priced.has(row.id))) {
+    const key = draftClaim(row.id, row.s, pack);
+    assert.ok(!claims.has(key), row.id + ' should not share the claim for ' + claims.get(key));
+    claims.set(key, row.id);
+  }
+  assert.equal(claims.size, priced.size);
+});

@@ -63,7 +63,7 @@ export function validateLeaguePack(value: unknown): LeaguePack {
   return { schemaVersion: 1, name: name.trim(), regulation: regulation.trim(), coachCount: coachCount as number,
     pointCap: pointCap as number, pickCount: pickCount as number, freeAgentLimit: freeAgentLimit as number,
     tradeLimitPerPartner: tradeLimitPerPartner as number,
-    ...Object.fromEntries(ownershipFields.map(field => [field, value[field] ?? 'species'])),
+    ...Object.fromEntries(ownershipFields.map(field => [field, value[field] ?? 'split'])),
     ...(typeof value.minPickCount === 'number' ? { minPickCount: value.minPickCount } : {}),
     ...(typeof value.draftNotes === 'string' ? { draftNotes: value.draftNotes.trim() } : {}), entries: clean };
 }
@@ -81,8 +81,8 @@ export function leagueFromCatalog(rows: readonly CatalogForm[], cfg: RuntimeConf
     name: regulation === 'M-D' ? 'CTCL Regulation M-D' : regulation + ' League',
     megaOwnership: rules?.megaOwnership ?? 'split',
     genderOwnership: rules?.genderOwnership ?? 'split',
-    regionalOwnership: rules?.regionalOwnership ?? 'species',
-    otherFormOwnership: rules?.otherFormOwnership ?? 'species',
+    regionalOwnership: rules?.regionalOwnership ?? 'split',
+    otherFormOwnership: rules?.otherFormOwnership ?? 'split',
     regulation, coachCount: rules?.coachCount ?? fallbackCoachCount(regulation),
     pointCap: rules?.pointCap ?? 115, pickCount: rules?.pickCount ?? 10,
     freeAgentLimit: rules?.freeAgentLimit ?? 5, tradeLimitPerPartner: rules?.tradeLimitPerPartner ?? 2,
@@ -195,6 +195,6 @@ export function leagueFromCsv(csv: string, rules: Rules, catalog: readonly Catal
 export function leagueConfig(base: RuntimeConfig | null, pack: LeaguePack | null): RuntimeConfig | null {
   if (!pack) return base;
   const { regulation, coachCount, pointCap, pickCount, freeAgentLimit, tradeLimitPerPartner } = pack;
-  const ownership = Object.fromEntries(ownershipFields.map(field => [field, pack[field] ?? 'species']));
+  const ownership = Object.fromEntries(ownershipFields.map(field => [field, pack[field] ?? 'split']));
   return { ...base, leagueRules: { ...base?.leagueRules, regulation, ...ownership, coachCount, pointCap, pickCount, freeAgentLimit, tradeLimitPerPartner } };
 }

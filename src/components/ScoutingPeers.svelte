@@ -23,10 +23,8 @@
     { id: 'all', label: 'All available', short: 'All available' },
   ];
   const report = $derived.by(() => {
-    const plan = store.draftState.mode === 'pre-draft';
-    const takenIds = plan ? store.planIds : store.allRosteredIds;
     return buildPeerReport(row, store.data.filter(candidate => !store.draftConflict(candidate)),
-      store.computed, takenIds, new Set(), useEvidence ? required : []);
+      store.computed, useEvidence ? required : []);
   });
   const roleOptions = $derived.by(() => {
     const groups = new SvelteMap<string, string[]>();

@@ -85,12 +85,11 @@ export function getPreviewEvidence(row: CompactRow, role: Rule, dex: WikiDex | n
 }
 
 export function previewCandidates(
-  rows: CompactRow[], role: Rule, dex: WikiDex | null, rosteredIds: ReadonlySet<string>,
+  rows: CompactRow[], role: Rule, dex: WikiDex | null,
   maxCost: number, observedOnly: boolean, scoreOf: (id: string) => number | null,
 ) {
-  const takenSpecies = new Set(rows.filter((row) => rosteredIds.has(row.id)).map((row) => row.s));
   return rows.flatMap((row) => {
-    if (row.l !== 1 || row.c == null || row.c <= 0 || row.c > maxCost || takenSpecies.has(row.s)) return [];
+    if (row.l !== 1 || row.c == null || row.c <= 0 || row.c > maxCost) return [];
     const evidence = getPreviewEvidence(row, role, dex);
     if (!evidence.count && (observedOnly || !evidence.possible.length)) return [];
     return [{ row, evidence, score: scoreOf(row.id) }];

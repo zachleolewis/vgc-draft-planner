@@ -19,7 +19,7 @@
       return evidence.count ? [{ entry, evidence }] : [];
     });
   });
-  const matches = $derived(open ? previewCandidates(store.data.filter(row => !store.draftConflict(row)), role, store.wikiDex, new Set(), budget === '' ? Infinity : Number(budget),
+  const matches = $derived(open ? previewCandidates(store.data.filter(row => !store.draftConflict(row)), role, store.wikiDex, budget === '' ? Infinity : Number(budget),
     observedOnly, (id) => store.scoreFor(id)) : []);
 </script>
 

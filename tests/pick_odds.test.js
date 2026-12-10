@@ -99,3 +99,13 @@ test('budget feasibility and forecasts use the gender draft rule', () => {
   assert.equal(nextPickOdds({...input,formOwnership:{genderOwnership:'split'}}).picks.length,2);
   assert.equal(nextPickOdds({...input,formOwnership:{genderOwnership:'species'}}).picks.length,0);
 });
+
+test('forecast leaves base Arcanine and Rotom-Wash after rival forms are drafted', () => {
+  const pool=[row('Arcanine',11,.85,'Arcanine'),row('Arcanine-Hisui',12,.9,'Arcanine'),
+    row('Rotom-Wash',14,.85,'Rotom'),row('Rotom-Heat',12,.8,'Rotom')];
+  const input={pool,target:'a',turns:['a'],coaches:[coach('a',25,2),
+    {...coach('b',20,0,['Arcanine-Hisui','Rotom-Heat']),rosterSpecies:['Arcanine','Rotom']}]};
+  const result=nextPickOdds({...input,formOwnership:{regionalOwnership:'split',otherFormOwnership:'split'}});
+  assert.deepEqual(result.picks.map(p=>p.id).sort(),['Arcanine','Rotom-Wash']);
+  assert.equal(nextPickOdds({...input,formOwnership:{regionalOwnership:'species',otherFormOwnership:'split'}}).picks.length,0);
+});

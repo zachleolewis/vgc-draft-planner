@@ -402,12 +402,20 @@ function applyConfigMeta(cfg: RuntimeConfig | null | undefined): void {
   }
 }
 
+/** The built-in league never offered custom ownership overrides. Upgrade old pinned locks
+ * on load, without changing historical picks, transactions, or any other pinned rules. */
+function reconcileBuiltInOwnership(state: DraftState): DraftState {
+  if (activePack || state.mode !== 'live' || !state.liveLeagueRules) return state;
+  const ownership = Object.fromEntries(ownershipFields.map(field => [field, defaultPack[field]]));
+  return { ...state, liveLeagueRules: { ...state.liveLeagueRules, ...ownership } };
+}
+
 function loadStoredDraftState(): DraftState {
   if (typeof localStorage !== 'undefined') {
     try {
       const raw = localStorage.getItem(draftKey());
       if (raw) {
-        return migrateState(JSON.parse(raw), configMeta);
+        return reconcileBuiltInOwnership(migrateState(JSON.parse(raw), configMeta));
       }
     } catch {
       // Fall back to default state on corrupt storage
@@ -1366,7 +1374,7 @@ export async function loadPlanNamed(name: string): Promise<boolean> {
     showToast(`Plan "${name}" not found.`, true);
     return false;
   }
-  draftState = migrateState(loaded, configMeta);
+  draftState = reconcileBuiltInOwnership(migrateState(loaded, configMeta));
   uiPrefs.page = 1;
   persistState();
   showToast(`Plan "${name}" loaded.`);
@@ -1396,7 +1404,7 @@ export function exportFullPlanBackup(filename = 'CTCL_M-D_Backup.json'): string 
 
 export function importFullPlanBackup(raw: unknown): void {
   const imported = importFullBackup(raw, configMeta);
-  draftState = imported.state;
+  draftState = reconcileBuiltInOwnership(imported.state);
   uiPrefs.page = 1;
   persistState();
   if (imported.savedViews) {

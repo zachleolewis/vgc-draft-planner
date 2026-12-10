@@ -140,3 +140,14 @@ test('split genders count as different roster slots for completion', () => {
   assert.equal(flowAvailability('Indeedee-F',{...base,path:['Indeedee']}).reason,null);
   assert.match(flowAvailability('Indeedee',{...base,formOwnership:{genderOwnership:'species'}}).reason,/Too few/);
 });
+
+test('opponent regional and alternate forms leave siblings in the flow and budget', () => {
+  const rows=[mon('Arcanine',11),mon('Arcanine-Hisui',12,'',['Fire'],{s:'Arcanine'}),
+    mon('Rotom-Heat',12,'',['Fire'],{s:'Rotom'}),mon('Rotom-Wash',14,'',['Water'],{s:'Rotom'})];
+  const base=ctx(rows,{takenIds:['Arcanine-Hisui','Rotom-Heat'],pointCap:25,pickCount:2,
+    formOwnership:{regionalOwnership:'split',otherFormOwnership:'split'}});
+  assert.deepEqual(flowAvailability('Arcanine',base),{reason:null,pointsLeft:14,reserve:14});
+  assert.equal(flowAvailability('Rotom-Wash',base).reason,null);
+  assert.match(flowAvailability('Arcanine-Hisui',base).reason,/another coach/);
+  assert.match(flowAvailability('Arcanine',{...base,formOwnership:{regionalOwnership:'species',otherFormOwnership:'split'}}).reason,/another coach/);
+});

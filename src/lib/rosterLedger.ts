@@ -12,8 +12,8 @@ export function pinnedRules(raw: unknown, config?: RuntimeConfig | null): LiveLe
   return {
     megaOwnership: isMegaOwnership(fields.megaOwnership) ? fields.megaOwnership : cfg?.megaOwnership ?? 'split',
     genderOwnership: isMegaOwnership(fields.genderOwnership) ? fields.genderOwnership : cfg?.genderOwnership ?? 'split',
-    regionalOwnership: isMegaOwnership(fields.regionalOwnership) ? fields.regionalOwnership : cfg?.regionalOwnership ?? 'species',
-    otherFormOwnership: isMegaOwnership(fields.otherFormOwnership) ? fields.otherFormOwnership : cfg?.otherFormOwnership ?? 'species',
+    regionalOwnership: isMegaOwnership(fields.regionalOwnership) ? fields.regionalOwnership : cfg?.regionalOwnership ?? 'split',
+    otherFormOwnership: isMegaOwnership(fields.otherFormOwnership) ? fields.otherFormOwnership : cfg?.otherFormOwnership ?? 'split',
     pointCap: int(fields.pointCap, int(cfg?.pointCap, POINT_CAP_DEFAULT)),
     pickCount: int(fields.pickCount, int(cfg?.pickCount, PICK_COUNT_DEFAULT)),
     freeAgentLimit: int(fields.freeAgentLimit, int(cfg?.freeAgentLimit, 5, 0), 0),

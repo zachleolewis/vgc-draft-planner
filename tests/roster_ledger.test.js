@@ -10,7 +10,7 @@ const {
 } = require('../src/lib/rosterLedger.ts');
 const { migrateState, exportFullBackup, importFullBackup } = require('../src/lib/migrate.ts');
 const now = Date.UTC(2026, 11, 4, 12);
-const cfg = { leagueRules: { pointCap: 115, pickCount: 10, freeAgentLimit: 5, tradeLimitPerPartner: 2 } };
+const cfg = { leagueRules: { otherFormOwnership: /** @type {const} */ ('species'), pointCap: 115, pickCount: 10, freeAgentLimit: 5, tradeLimitPerPartner: 2 } };
 const rules = pinnedRules(null, cfg);
 const row = (id, s, c, l = 1) => /** @type {import('../shared/types.ts').CompactRow} */ ({ id, n: id, s, c, l });
 const baseRows = [
@@ -139,4 +139,14 @@ test('split rules permit a free Mega while another coach owns base, but strict r
   assert.match(strict.reason,/Other/);
   model.picks[1] = {...model.picks[1], round:2, coachId:'a'};
   assert.equal(check('split').ok,false);
+});
+
+test('free agency uses the exact form unless the league configured a shared lock', () => {
+  const model = state();
+  model.picks[1] = {...model.picks[1], pokemonId:'Arcanine-Hisui', species:'Arcanine', cost:12};
+  const rows=new Map([...catalog,['Arcanine-Hisui',row('Arcanine-Hisui','Arcanine',12)],['Arcanine',row('Arcanine','Arcanine',11)]]);
+  const ledger=replayOwnership(model,rows);
+  const action=/** @type {const} */ ({type:'free-agent',drop:'P',add:'Arcanine'});
+  assert.deepEqual(previewTransaction(model,ledger,rows,{...rules,regionalOwnership:'split'},action,now),{ok:true,before:4,after:11});
+  assert.equal(previewTransaction(model,ledger,rows,{...rules,regionalOwnership:'species'},action,now).ok,false);
 });
