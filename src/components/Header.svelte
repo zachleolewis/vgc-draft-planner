@@ -400,12 +400,12 @@
   }
   @media (min-width: 1280px) and (max-width: 1600px) {
     .topbar {
-      --header-tab-padding: .55rem;
-      column-gap: 12px;
+      --header-tab-padding: .36rem;
+      column-gap: 8px;
       font-size: .875rem;
     }
     .header-identity :is(.status-pill, .league-select), .header-actions .btn { font-size: inherit; }
-    .league-select { inline-size: 10.5rem; }
+    .league-select { inline-size: 9rem; }
   }
   @media (max-width: 760px) {
     .topbar { display: contents; }
@@ -424,5 +424,8 @@
     .header-actions { justify-content: flex-start; margin-inline-start: 0; }
     .header-actions :is(button, select) { scroll-margin-block-start: calc(var(--planner-chrome) + 4px); }
     #settingsBtn { margin-inline-start: auto; }
+  }
+  @media (max-width: 360px) {
+    .navigation-history .btn { min-inline-size: 29px; padding-inline: .3rem; }
   }
 </style>

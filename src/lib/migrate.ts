@@ -25,6 +25,7 @@ import { isRetiredRole, roleAlternatives } from './roleAliases.ts';
 import { normalizeRoleRules } from './roleRules.ts';
 import { DEFAULT_BOARD_SORT, migrateBoardQuery, normalizeBoardSort } from './boardSearch.ts';
 import { normalizePasses } from './draftTurns.ts';
+import { normalizeSchedule } from './matchSchedule.ts';
 
 export const CURRENT_STATE_VERSION = 2;
 export const CURRENT_BACKUP_VERSION = 2;
@@ -334,6 +335,7 @@ export function defaultState(cfg?: RuntimeConfig | null): DraftState {
     weights: defaultWeights(cfg),
     filters: defaultFilters(),
     transactions: [],
+    schedule: [],
     notes: '',
     createdAt: new Date().toISOString(),
     completedAt: null,
@@ -401,6 +403,7 @@ export function migrateState(raw: unknown, cfg?: RuntimeConfig | null): DraftSta
     weights: normalizeWeights(raw.weights, cfg),
     filters: normalizeFilters(raw.filters),
     transactions,
+    schedule: normalizeSchedule(raw.schedule),
     notes: typeof raw.notes === 'string' ? raw.notes : '',
     createdAt: typeof raw.createdAt === 'string' && raw.createdAt ? raw.createdAt : base.createdAt,
     completedAt: typeof raw.completedAt === 'string' ? raw.completedAt : null,

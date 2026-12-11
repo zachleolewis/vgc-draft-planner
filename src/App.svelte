@@ -19,7 +19,8 @@
   import WikiDialog, { type WikiNavigationLocation } from './components/WikiDialog.svelte';
   import DraftFlowPanel from './components/DraftFlowPanel.svelte';
   import WorkspaceTabs from './components/WorkspaceTabs.svelte';
-  import type { WorkspaceId } from './lib/workspaces.ts';
+  import MatchPrep from './components/MatchPrep.svelte';
+  import { WORKSPACES, type WorkspaceId } from './lib/workspaces.ts';
 
   const views = [
     { id: 'plan', label: 'Plan' },
@@ -100,7 +101,7 @@
     focusMatch?: { selector: string; index: number };
   };
   type ReturnPoint = ReturnTarget & { previous?: ReturnTarget };
-  const workspaceLabels: Record<WorkspaceId, string> = { board: 'Draft Board', shortlists: 'Roles', flow: 'Draft Flow', compare: 'Compare', wiki: 'Wiki' };
+  const workspaceLabels = WORKSPACES;
   let inspectorReturn = $state.raw<ReturnPoint>();
   let wikiReturn = $state.raw<ReturnPoint>();
   const outsideBoardFilters = $derived(Boolean(inspectorReturn && store.selectedRow &&
@@ -114,7 +115,7 @@
     | { workspace: 'shortlists'; role: string }
     | { workspace: 'wiki'; article?: WikiNavigationLocation }
     | { workspace: 'compare'; view: CompareView }
-    | { workspace: 'flow' }
+    | { workspace: 'flow' | 'prep' }
   );
   type NavigationLocation = { destination: NavigationDestination; origin?: ReturnPoint };
   const historyLimit = 50;
@@ -201,7 +202,7 @@
     });
   }
 
-  function currentReturnPoint(label = workspaceLabels[workspaceId]): ReturnPoint {
+  function currentReturnPoint(label: string = workspaceLabels[workspaceId]): ReturnPoint {
     const focus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const point: ReturnPoint = { location: captureDestination(), label, focus };
     const origin = currentOrigin();
@@ -582,6 +583,10 @@
     {/if}
     {#if seen.includes('wiki')}<WikiDialog bind:this={wiki} onInspect={openInspector} onNavigate={recordLocation} />{/if}
   </div>
+  <div class="tool-panel prep-content" id="workspace-panel-prep" role="tabpanel"
+    aria-labelledby="workspace-tab-prep" hidden={workspaceId!=='prep'}>
+    {#if seen.includes('prep')}{#key store.activeLeagueId}<MatchPrep />{/key}{/if}
+  </div>
 </main>
 </div>
 
@@ -627,6 +632,7 @@
   .tool-zone { min-width: 0; }
   .tool-panel { min-width: 0; }
   .tool-panel[hidden] { display: none; }
+  .prep-content { padding: var(--sp-3); }
   .flow-content, .shortlist-content, .compare-content { padding: var(--sp-3) var(--workspace-gutter); }
   .tool-panel.reference-content:not([hidden]) { display: flex; flex-direction: column; min-height: calc(100dvh - var(--planner-chrome)); }
   #workspace-pick-inspector, #workspace-analysis { scroll-margin-top: calc(var(--planner-chrome) + .4rem); }

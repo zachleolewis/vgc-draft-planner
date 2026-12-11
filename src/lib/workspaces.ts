@@ -4,6 +4,7 @@ export const WORKSPACES = {
   flow: 'Draft Flow',
   compare: 'Compare',
   wiki: 'Wiki',
+  prep: 'Match Prep',
 } as const;
 
 export type WorkspaceId = keyof typeof WORKSPACES;

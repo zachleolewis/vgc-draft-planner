@@ -22,6 +22,7 @@ export function describeDraft(s: DraftState): string {
     s.mode === 'pre-draft' ? 'Pre-draft' : s.completedAt ? 'Completed draft' : 'Live draft',
     quantity(s.picks.length, 'recorded pick'),
     ...(s.passedTurns.length ? [quantity(s.passedTurns.length, 'pass', 'passes')] : []),
+    ...(s.schedule?.length ? [quantity(s.schedule.length, 'scheduled match', 'scheduled matches')] : []),
     quantity(s.planRoster.length, 'planned Pokémon', 'planned Pokémon'),
     quantity(s.draftFlow?.branches.length ?? 0, 'flow branch', 'flow branches'),
     quantity(Object.values(s.roleChains).filter((r) => r.length).length, 'populated role list'),
@@ -41,7 +42,7 @@ export function validateRecovery(raw: unknown, cfg: RuntimeConfig | null | undef
     (!Number.isInteger(state.version) || Number(state.version) > CURRENT_STATE_VERSION || Number(state.version) < 1)
   )
     throw new Error('Unsupported draft state version.');
-  for (const k of ['coaches', 'picks', 'planRoster', 'transactions', 'passedTurns']) {
+  for (const k of ['coaches', 'picks', 'planRoster', 'transactions', 'passedTurns', 'schedule']) {
     if (state[k] != null && !Array.isArray(state[k])) throw new Error('Invalid ' + k + ' list.');
   }
   const value = importFullBackup(raw, cfg);
@@ -52,6 +53,8 @@ export function validateRecovery(raw: unknown, cfg: RuntimeConfig | null | undef
     throw new Error('Unreadable passed turns. No changes made.');
   if (Array.isArray(state.coaches) && state.coaches.length !== value.state.coaches.length)
     throw new Error('Unreadable coach records. No changes made.');
+  if (Array.isArray(state.schedule) && state.schedule.length !== value.state.schedule.length)
+    throw new Error('Unreadable scheduled matches. No changes made.');
   return value;
 }
 export function writeCheckpoint(label: string, backup: BackupPayload): void {

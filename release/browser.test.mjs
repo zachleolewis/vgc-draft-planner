@@ -460,6 +460,92 @@ try {
     await page.close();
   }
 
+
+  for (const width of [1440,320]) {
+    const page = await browser.newPage({viewport:{width,height:900},timezoneId:'Asia/Shanghai'});
+    page.setDefaultTimeout(10000);
+    await page.goto(origin + base);
+    await page.waitForFunction(() => window.DATA_BY_ID?.has('Heatran'));
+    await page.evaluate(() => {
+      const coaches = [{id:'prep-a',name:'Soup'},{id:'prep-b',name:'SpikeShock'}];
+      const picks = ['Heatran','Latios'].map((id,index)=>{const row=window.DATA_BY_ID.get(id);
+        return {round:1,coachId:coaches[index].id,pokemonId:id,species:row.s,cost:row.c};});
+      window.state={...window.defaultState(),mode:'live',coaches,picks};
+    });
+    const tab = page.getByRole('tab',{name:'Match Prep',exact:true});
+    const openPrep = async () => { await tab.click(); return page.getByRole('tabpanel',{name:'Match Prep',exact:true}); };
+    let prep=await openPrep();
+    await prep.getByRole('heading',{name:'No matches scheduled'}).waitFor();
+    await prep.getByRole('button',{name:'Add match',exact:true}).click();
+    assert.equal(await prep.getByLabel('Week',{exact:true}).inputValue(),'1');
+    await prep.locator('#prep-opponent-choice').selectOption('prep-b');
+    await prep.getByLabel('Match date').fill('2030-12-12');
+    await prep.getByLabel('Start time').fill('19:30');
+    await prep.getByLabel('Match notes').fill('This is a private note.');
+    await prep.getByRole('button',{name:'Save and add another',exact:true}).click();
+    assert.equal(await prep.getByLabel('Week',{exact:true}).inputValue(),'2');
+    await prep.getByRole('button',{name:'Cancel',exact:true}).click();
+    await prep.getByRole('heading',{name:'vs SpikeShock',exact:true}).waitFor();
+    await prep.getByText('This is a private note.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.state.schedule[0].startsAt),'2030-12-12T11:30:00.000Z');
+    await prep.getByRole('region',{name:'Your roster'}).getByText('Heatran',{exact:true}).waitFor();
+    await prep.getByRole('region',{name:'Opponent roster'}).getByText('Latios',{exact:true}).waitFor();
+
+    await prep.getByRole('button',{name:'Paste schedule',exact:true}).click();
+    await prep.getByLabel('Schedule rows').fill('2\tField tester\n1\tSpikeShock');
+    await prep.getByRole('button',{name:'Review schedule',exact:true}).click();
+    await prep.getByRole('alert').filter({hasText:/already scheduled/}).waitFor();
+    assert.equal(await page.evaluate(()=>window.state.schedule.length),1);
+    await prep.getByLabel('Schedule rows').fill('Week\tOpponent\tDate\tTime\n3\tHazards player\n2\tField tester\t2030-12-20');
+    await prep.getByRole('button',{name:'Review schedule',exact:true}).click();
+    await prep.getByRole('button',{name:'Add 2 matches',exact:true}).click();
+    await prep.getByRole('button',{name:'Week 1, SpikeShock',exact:true}).click();
+    await prep.getByRole('button',{name:'Edit match',exact:true}).click();
+    assert.equal(await prep.getByLabel('Start time').inputValue(),'19:30');
+    await prep.getByLabel('Match notes').fill('Bring weather answers.');
+    await prep.getByRole('button',{name:'Save match',exact:true}).click();
+    await prep.getByRole('button',{name:'Mark played',exact:true}).click();
+    await prep.getByRole('heading',{name:'Rosters when marked played',exact:true}).waitFor();
+    await page.evaluate(() => {
+      const row=window.DATA_BY_ID.get('Gengar');
+      window.state={...window.state,picks:window.state.picks.map(p=>p.coachId==='prep-b'?
+        {...p,pokemonId:row.id,species:row.s,cost:row.c}:p)};
+    });
+    await prep.getByRole('region',{name:'Opponent roster'}).getByText('Latios',{exact:true}).waitFor();
+    await page.reload();
+    prep=await openPrep();
+    await prep.getByRole('region',{name:'Played matches'}).getByRole('button',{name:'Week 1, SpikeShock',exact:true}).click();
+    await prep.getByText('Bring weather answers.',{exact:true}).waitFor();
+    await prep.getByRole('region',{name:'Opponent roster'}).getByText('Latios',{exact:true}).waitFor();
+    await prep.getByRole('button',{name:'Week 3, Hazards player',exact:true}).click();
+    await prep.getByRole('button',{name:'Remove match',exact:true}).click();
+    await prep.getByRole('button',{name:'Keep match',exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.state.schedule.length),3);
+    await prep.getByRole('button',{name:'Remove match',exact:true}).click();
+    await prep.getByRole('button',{name:'Yes, remove',exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.state.schedule.length),2);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth + 1),'Match Prep fits viewport');
+    if (process.env.MATCH_PREP_SCREENSHOTS) {
+      await page.evaluate(()=>window.scrollTo(0,0));
+      await page.screenshot({path:path.join(process.env.MATCH_PREP_SCREENSHOTS,'match-prep-'+width+'.png'),fullPage:true});
+    }
+
+    if (width===1440) {
+      await page.getByRole('button',{name:'Settings',exact:true}).click();
+      await page.getByRole('tab',{name:'Leagues',exact:true}).click();
+      const panel=page.getByRole('tabpanel',{name:'Leagues',exact:true});
+      await panel.getByLabel('Import league JSON').setInputFiles({name:'prep-demo.json',mimeType:'application/json',
+        buffer:Buffer.from(JSON.stringify({schemaVersion:1,name:'Other league',regulation:'M-D',coachCount:8,
+          pointCap:100,pickCount:10,freeAgentLimit:5,tradeLimitPerPartner:2,entries:[]}))});
+      await panel.getByRole('button',{name:'Save and switch',exact:true}).click();
+      await page.getByRole('button',{name:'Done',exact:true}).click();
+      await prep.getByRole('heading',{name:'No matches scheduled',exact:true}).waitFor();
+      await page.getByLabel('Switch league').selectOption('');
+      await prep.getByRole('button',{name:'Week 2, Field tester',exact:true}).waitFor();
+    }
+    await page.close();
+  }
+
   for (const width of [1440, 320]) {
     const page = await browser.newPage({ viewport: { width, height: 940 } });
     await page.goto(origin + base);

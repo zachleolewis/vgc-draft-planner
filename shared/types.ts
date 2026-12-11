@@ -449,6 +449,19 @@ export interface DraftFlowPlan {
   branches: DraftFlowBranch[];
 }
 
+export interface ScheduledMatch {
+  id: string;
+  week: number;
+  opponentId: string | null;
+  opponentName: string;
+  /** Date-only values are civil dates, not UTC timestamps. */
+  date: string | null;
+  startsAt: string | null;
+  notes: string;
+  played: boolean;
+  rosters?: { mine: string[]; opponent: string[] };
+}
+
 export interface DraftState {
   version: number;
   mode: DraftMode;
@@ -478,6 +491,7 @@ export interface DraftState {
   weights: DraftWeights;
   filters: FilterState;
   transactions: TransactionRecord[];
+  schedule: ScheduledMatch[];
   notes: string;
   createdAt: string;
   completedAt: string | null;

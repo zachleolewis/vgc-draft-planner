@@ -35,6 +35,7 @@ import { publicRanking } from '../../shared/rankingEvidence.ts';
 import { normalizeTheme, readTheme, writeTheme, readSpriteTheme, writeSpriteTheme, type ThemePreference, type SpriteTheme } from './appearance.ts';
 import { draftClaim, ownershipFields, rosterClaim } from './draftOwnership.ts';
 import { pinnedRules, replayOwnership, previewPickCorrection, previewTransaction, stabilizeTransactions, type Operation } from './rosterLedger.ts';
+import { linkedMatchCoach, matchFromInput, parseMatchPaste, type MatchInput } from './matchSchedule.ts';
 import { editFlowOptions } from './draftFlow.ts';
 import { recordedTurns, setupSeatNames, snakeOrder } from './draftTurns.ts';
 import { loadCatalogFeed, saveCatalogFeed } from './db.ts';
@@ -1372,6 +1373,60 @@ export function setPanelCollapsed(id: string, collapsed: boolean): void {
   saveLayoutToStorage(layoutState);
 }
 
+// A candidate schedule is validated before entering the existing stored-draft save path.
+function writeMatchSchedule(next: DraftState['schedule']) {
+  const previous = draftState.schedule;
+  draftState.schedule = next;
+  persistState();
+  if (draftSaveStatus === 'error') {
+    draftState.schedule = previous;
+    throw new Error('Browser storage is unavailable. The schedule was not changed.');
+  }
+}
+
+export function saveScheduledMatch(input: MatchInput, id?: string): string {
+  if (id && !draftState.schedule.some(m => m.id === id)) throw new Error('This match no longer exists.');
+  const nextId = id ?? (globalThis.crypto?.randomUUID?.() ?? makeUid());
+  const match = matchFromInput(input,nextId,draftState.schedule,draftState.coaches,userCoach?.id);
+  writeMatchSchedule(id ? draftState.schedule.map(m => m.id === id ? match : m) : [...draftState.schedule,match]);
+  return match.id;
+}
+
+export function previewSchedulePaste(text: string) {
+  const next = [...draftState.schedule];
+  const added = parseMatchPaste(text).map((input, index) => {
+    try {
+      const id = globalThis.crypto?.randomUUID?.() ?? makeUid();
+      const candidate = matchFromInput(input,id,next,draftState.coaches,userCoach?.id);
+      next.push(candidate);
+      return candidate;
+    } catch (cause) {
+      throw new Error('Match ' + (index + 1) + ': ' + (cause as Error).message, {cause});
+    }
+  });
+  return {next,added};
+}
+
+export function addScheduledMatches(text: string): string[] {
+  const {next,added} = previewSchedulePaste(text);
+  writeMatchSchedule(next);
+  return added.map(m=>m.id);
+}
+
+export function removeScheduledMatch(id: string): void {
+  writeMatchSchedule(draftState.schedule.filter(m => m.id !== id));
+}
+
+export function setScheduledMatchPlayed(id: string, played: boolean): void {
+  const current = draftState.schedule.find(m => m.id === id);
+  if (!current || current.played === played) return;
+  const opponent = linkedMatchCoach(current,draftState.coaches,userCoach?.id);
+  const rostersForMatch = {mine:[...userRoster],opponent:opponent ? [...(rosters[opponent.id] ?? [])] : []};
+  const {rosters:_rosters, ...rest} = current;
+  writeMatchSchedule(draftState.schedule.map(m => m.id === id ?
+    {...rest,played,...(played ? {rosters:rostersForMatch} : {})} : m));
+}
+
 export function setLayoutColumns(columns: PanelLayoutState['columns']): void {
   layoutState = { ...layoutState, columns };
   saveLayoutToStorage(layoutState);
@@ -1391,7 +1446,7 @@ export function resetPanelLayout(): void {
 
 // Plan storage & Backup helpers
 export async function savePlanNamed(name: string): Promise<boolean> {
-  const res = await writePlan(name, draftState);
+  const res = await writePlan(name, { ...draftState, schedule: [] });
   if (res.ok) {
     showToast(`Plan "${res.name}" saved (${res.storage === 'server' ? 'server' : 'offline'}).`);
     return true;
@@ -1408,7 +1463,7 @@ export async function loadPlanNamed(name: string): Promise<boolean> {
     showToast(`Plan "${name}" not found.`, true);
     return false;
   }
-  draftState = reconcileBuiltInOwnership(migrateState(loaded, configMeta));
+  draftState = { ...reconcileBuiltInOwnership(migrateState(loaded, configMeta)), schedule: draftState.schedule };
   uiPrefs.page = 1;
   persistState();
   showToast(`Plan "${name}" loaded.`);
@@ -1511,6 +1566,11 @@ export const store = {
   reviewLeaguePack,
   addLeaguePack,
   switchLeague,
+  saveScheduledMatch,
+  previewSchedulePaste,
+  addScheduledMatches,
+  removeScheduledMatch,
+  setScheduledMatchPlayed,
   exportLeaguePack,
   saveLeagueOwnership,
   get configMeta() {
