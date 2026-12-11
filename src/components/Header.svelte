@@ -6,13 +6,14 @@
   import EvidenceControls from './EvidenceControls.svelte';
   import { store } from '../lib/state.svelte.ts';
 
-  let { board, tabs, canGoBack, canGoForward, onBack, onForward }: {
+  let { board, tabs, canGoBack, canGoForward, onBack, onForward, onEditCoach }: {
     board: boolean;
     tabs: Snippet;
     canGoBack: boolean;
     canGoForward: boolean;
     onBack: () => void;
     onForward: () => void;
+    onEditCoach: (id: string) => void;
   } = $props();
 
   let nowMs = $state(Date.now());
@@ -315,6 +316,8 @@
           <details class="scout-detail scout-roster">
             <summary aria-label={'Roster for ' + card.coach.name}>Roster</summary>
             <CoachRoster ids={card.ids} />
+            <button type="button" class="btn small" aria-label={'Edit roster for ' + card.coach.name}
+              onclick={() => onEditCoach(card.coach.id)}>Edit roster</button>
           </details>
         {/if}
         {#if card.next}

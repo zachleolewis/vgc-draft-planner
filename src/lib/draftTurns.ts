@@ -5,6 +5,11 @@ export type RecordedTurn =
   | (PickRecord & { kind: 'pick'; pick: number })
   | { kind: 'pass'; pick: number; round: number; coachId: string };
 
+// Names are keyed by absolute snake seat; changing the user's seat never moves names.
+export function setupSeatNames(names: readonly string[], userIndex: number): string[] {
+  return names.map((name, i) => name.trim() || (i === userIndex ? 'You' : 'Coach ' + (i + 1)));
+}
+
 export function snakeOrder(coachCount: number, rounds: number): DraftTurn[] {
   const order: DraftTurn[] = [];
   for (let round = 1; round <= rounds; round++) {

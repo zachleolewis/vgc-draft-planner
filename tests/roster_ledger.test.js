@@ -150,3 +150,27 @@ test('free agency uses the exact form unless the league configured a shared lock
   assert.deepEqual(previewTransaction(model,ledger,rows,{...rules,regionalOwnership:'split'},action,now),{ok:true,before:4,after:11});
   assert.equal(previewTransaction(model,ledger,rows,{...rules,regionalOwnership:'species'},action,now).ok,false);
 });
+
+test('log an opponent free agent and opponent-only trade without charging the owner or rewriting picks', () => {
+  const model=state();
+  model.coaches.push({id:'c',name:'Third'});
+  model.picks.push({coachId:'c',round:1,pokemonId:'Q',species:'Q',cost:10});
+  const snapshot=structuredClone(model.picks);
+  const move=/** @type {const} */ ({type:'free-agent',coachId:'b',drop:'Mega',add:'A'});
+  const reason = result => 'reason' in result ? result.reason : '';
+  const check=(op,limit=rules)=>previewTransaction(model,replayOwnership(model,catalog),catalog,limit,op,now);
+  assert.equal(check(move).ok,true);
+  assert.equal(check({...move,coachId:'missing'}).ok,false);
+  model.transactions.push({...move,addCost:9,addSpecies:'A',at:new Date(now).toISOString()});
+  const roster=replayOwnership(model,catalog).rosters;
+  assert.deepEqual(roster,{a:['P'],b:['A'],c:['Q']});
+  const trade={type:'trade',coachId:'b',partnerId:'c',give:'A',get:'Q'};
+  assert.equal(check(trade).ok,true);
+  assert.match(reason(check({...trade,get:'P'})),/one Pok/);
+  assert.match(reason(check({type:'free-agent',coachId:'b',drop:'A',add:'Ice'},{...rules,freeAgentLimit:1})),/limit/);
+  assert.equal(check({type:'free-agent',coachId:'a',drop:'P',add:'Mega'},{...rules,freeAgentLimit:1}).ok,true);
+  model.transactions.push({type:'trade',userId:'b',partnerId:'c',give:'A',get:'Q',at:new Date(now).toISOString()});
+  const restored=importFullBackup(JSON.parse(JSON.stringify(exportFullBackup(model))),cfg).state;
+  assert.deepEqual(restored.picks,snapshot);
+  assert.deepEqual(replayOwnership(restored,catalog).rosters,{a:['P'],b:['Q'],c:['A']});
+});

@@ -43,6 +43,14 @@
   let scoutRole = $state('');
   let compareView = $state<CompareView>('stats');
   let rosterView = $state<RosterView>('list');
+  let historyCoach = $state('');
+  let historyVersion = $state(0);
+  function editCoachRoster(id: string) {
+    historyCoach = id;
+    historyVersion++;
+    openBoardView('history');
+    void tick().then(() => document.getElementById('draft-history-heading')?.focus());
+  }
   let reviewToken = 0;
   let reviewSeed = $state<{id: string; pick: number; coachId: string; token: number} | null>(null);
   function reviewPick(id: string) {
@@ -453,7 +461,7 @@
 <div class="planner-app" style:--planner-chrome={chromeHeight+'px'}>
 <div class="planner-chrome" bind:this={chrome}>
   <Header board={workspaceId==='board'} canGoBack={back.length > 0} canGoForward={forward.length > 0}
-    onBack={() => navigateHistory('back')} onForward={() => navigateHistory('forward')}>
+    onEditCoach={editCoachRoster} onBack={() => navigateHistory('back')} onForward={() => navigateHistory('forward')}>
     {#snippet tabs()}<WorkspaceTabs active={workspaceId} compareCount={comparisonCount} onSelect={openWorkspace} />{/snippet}
   </Header>
 </div>
@@ -511,7 +519,7 @@
     <nav class="workspace-views" aria-label="Draft workspace views">
       {#each shownViews as view (view.id)}
         <button type="button" class="btn small" aria-pressed={active === view.id}
-          aria-controls="workspace-view" onclick={() => openBoardView(view.id)}>
+          aria-controls="workspace-view" onclick={() => { if (view.id === 'history') historyCoach = ''; openBoardView(view.id); }}>
           {view.label}
         </button>
       {/each}
@@ -531,8 +539,8 @@
           <button class="btn small context-return" type="button" onclick={() => store.exportRosterAsCsv()}>Export roster CSV</button>
           {#if live && store.draftState.completedAt}<TransactionsPanel />{/if}
         {/if}
-      {:else if active === 'live'}<AssistantPanel onHistory={() => openBoardView('history')} {reviewSeed} onConsumeReview={() => reviewSeed=null} onInspect={openInspector} />
-      {:else}<DraftHistoryPanel onInspect={openInspector} />
+      {:else if active === 'live'}<AssistantPanel onHistory={() => { historyCoach = ''; openBoardView('history'); }} {reviewSeed} onConsumeReview={() => reviewSeed=null} onInspect={openInspector} />
+      {:else}{#key store.activeLeagueId + ':' + historyVersion}<DraftHistoryPanel initialCoach={historyCoach} onInspect={openInspector} />{/key}
       {/if}
     </section>
   </aside>

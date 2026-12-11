@@ -464,6 +464,71 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 940 } });
     await page.goto(origin + base);
     await page.waitForFunction(() => window.DATA_BY_ID?.has('Arcanine-Hisui'));
+    await page.getByRole('button', { name: 'Start live draft' }).click();
+    const setup = page.getByRole('dialog', { name: 'Set up snake draft' });
+    await setup.getByLabel('Seat 1, your coach name').fill('SpikeShock');
+    await setup.getByLabel('Seat 2 coach name').fill('Xkix');
+    await setup.getByLabel('Your draft position').selectOption('6');
+    assert.equal(await setup.getByLabel('Seat 1 coach name').inputValue(), 'SpikeShock');
+    assert.equal(await setup.getByLabel('Seat 2 coach name').inputValue(), 'Xkix');
+    await setup.getByLabel('Seat 6, your coach name').fill('Soup');
+    assert.match(await setup.locator('.own-seat').innerText(),/Seat 6[\s]*You/);
+    await setup.getByText('Your first two picks: 6 and 27.', {exact:false}).waitFor();
+    assert.ok(await setup.locator('.dialog-body').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await setup.getByRole('button',{name:'Start draft',exact:true}).click();
+    await page.waitForFunction(() => window.state.userIndex === 5);
+    assert.deepEqual(await page.evaluate(() => window.state.coaches.slice(0,6).map(c=>c.name)),
+      ['SpikeShock','Xkix','Coach 3','Coach 4','Coach 5','Soup']);
+    await page.getByRole('button',{name:'Live',exact:true}).click();
+    await page.getByRole('button',{name:'Pass turn',exact:true}).click();
+    await page.getByRole('button',{name:'Pass turn',exact:true}).click();
+    await page.getByRole('button',{name:'View history',exact:true}).click();
+    await page.getByRole('button',{name:'Fill passed pick 1 for SpikeShock',exact:true}).click();
+    await page.getByLabel('Find a replacement').fill('Heatran');
+    await page.getByLabel('Replacement form').selectOption('Heatran');
+    await page.getByRole('button',{name:'Save correction',exact:true}).click();
+    await page.getByRole('button',{name:'Correct pick 1 for SpikeShock',exact:true}).click();
+    await page.getByLabel('Find a replacement').fill('Latios');
+    await page.getByLabel('Replacement form').selectOption('Latios');
+    await page.getByRole('button',{name:'Save correction',exact:true}).click();
+    assert.deepEqual(await page.evaluate(() => [window.state.picks.map(p=>p.pokemonId),window.state.passedTurns]),[['Latios'],[2]]);
+    await page.reload();
+    await page.waitForFunction(()=>window.state?.picks[0]?.pokemonId==='Latios' && window.state.passedTurns[0]===2);
+    await page.evaluate(() => {
+      const rows = window.DATA_BY_ID;
+      const coaches = ['First','Second','Soup'].map((name,index)=>({name,id:'edit-'+index}));
+      window.state={...window.defaultState(),mode:'live',userIndex:2,coaches,
+        liveLeagueRules:{pointCap:110,pickCount:1,freeAgentLimit:2,tradeLimitPerPartner:2},
+        picks: ['Heatran','Latios','Gengar'].map((id,i)=>({round:1,coachId:coaches[i].id,pokemonId:id,species:rows.get(id).s,cost:rows.get(id).c})),
+        completedAt:new Date().toISOString(),notes:'Keep my notes'};
+    });
+    const card=page.getByRole('article',{name:'First',exact:true});
+    await card.getByLabel('Roster for First',{exact:true}).click();
+    await card.getByRole('button',{name:'Edit roster for First',exact:true}).click();
+    const history=page.locator('#workspace-view');
+    assert.equal(await history.locator('#history-coach').inputValue(),'edit-0');
+    await history.getByText('Record a trade or free-agent swap',{exact:true}).click();
+    assert.equal(await history.getByLabel('Editing roster for').inputValue(),'edit-0');
+    await history.getByLabel('Drop',{exact:true}).selectOption('Heatran');
+    await history.getByLabel('Add',{exact:true}).selectOption('Arcanine');
+    await history.getByRole('button',{name:'Record free-agent move',exact:true}).click();
+    await history.getByText('Trade',{exact:true}).click();
+    await history.getByLabel('Partner',{exact:true}).selectOption('edit-1');
+    await history.getByLabel('First sends',{exact:true}).selectOption('Arcanine');
+    await history.getByLabel('Second sends',{exact:true}).selectOption('Latios');
+    await history.getByRole('button',{name:'Record trade',exact:true}).click();
+    assert.deepEqual(await page.evaluate(() => window.state.transactions.map(t=>[t.type,t.coachId ?? t.userId])),
+      [['free-agent','edit-0'],['trade','edit-0']]);
+    assert.deepEqual(await page.evaluate(() => window.state.picks.map(p=>p.pokemonId)),['Heatran','Latios','Gengar']);
+    await page.reload();
+    await page.waitForFunction(()=>window.state?.transactions.length===2 && window.state.notes==='Keep my notes');
+    await page.close();
+  }
+
+  for (const width of [1440, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: 940 } });
+    await page.goto(origin + base);
+    await page.waitForFunction(() => window.DATA_BY_ID?.has('Arcanine-Hisui'));
     await page.evaluate(() => {
       const coaches = Array.from({length:16}, (_,i) => ({id:'regional-'+i,name:'Regional Coach '+(i+1)}));
       const hisui = window.DATA_BY_ID.get('Arcanine-Hisui');

@@ -34,9 +34,9 @@ import {
 import { publicRanking } from '../../shared/rankingEvidence.ts';
 import { normalizeTheme, readTheme, writeTheme, readSpriteTheme, writeSpriteTheme, type ThemePreference, type SpriteTheme } from './appearance.ts';
 import { draftClaim, ownershipFields, rosterClaim } from './draftOwnership.ts';
-import { pinnedRules, replayOwnership, previewTransaction, stabilizeTransactions, type Operation } from './rosterLedger.ts';
+import { pinnedRules, replayOwnership, previewPickCorrection, previewTransaction, stabilizeTransactions, type Operation } from './rosterLedger.ts';
 import { editFlowOptions } from './draftFlow.ts';
-import { recordedTurns, snakeOrder } from './draftTurns.ts';
+import { recordedTurns, setupSeatNames, snakeOrder } from './draftTurns.ts';
 import { loadCatalogFeed, saveCatalogFeed } from './db.ts';
 import {
   applyCatalogPayload,
@@ -921,6 +921,44 @@ export function passTurn(expectedPick: number, expectedCoach: string): boolean {
   return true;
 }
 
+export function previewCorrection(pick: number, id: string) {
+  return previewPickCorrection(draftState, turnHistory[pick - 1], dataById.get(id), dataById, leagueRules);
+}
+
+export function correctRecordedPick(pick: number, expected: string | null, id: string): boolean {
+  const turn = turnHistory[pick - 1];
+  if (draftState.mode !== 'live' || !turn || (turn.kind === 'pick' ? turn.pokemonId : null) !== expected) {
+    showToast('Draft changed. Reopen the correction.', true);
+    return false;
+  }
+  const result = previewCorrection(pick, id);
+  if (result.ok === false) { showToast(result.reason, true); return false; }
+  const previous = draftState.picks;
+  const logs = draftState.draftLog;
+  const row = dataById.get(id)!;
+  const index = pick - 1 - draftState.passedTurns.filter(n => n < pick).length;
+  if (logs.length === previous.length && logs.every((log, i) =>
+    log.round === previous[i].round && log.cost === previous[i].cost &&
+    log.coach === draftState.coaches.find(c => c.id === previous[i].coachId)?.name &&
+    log.pokemon === (dataById.get(previous[i].pokemonId)?.n ?? previous[i].pokemonId))) {
+    const next = logs.slice();
+    next.splice(index, turn.kind === 'pick' ? 1 : 0, {at:new SvelteDate().toISOString(),
+      round:turn.round,coach:draftState.coaches.find(c => c.id === turn.coachId)!.name,pokemon:row.n,cost:result.cost});
+    draftState.draftLog = next;
+  }
+  draftState.picks = result.picks;
+  draftState.passedTurns = result.passedTurns;
+  const items = { ...draftState.items };
+  if (expected && !draftState.planRoster.includes(expected)) delete items[expected];
+  const required = requiredItemFor(row);
+  if (required) items[id] = required;
+  draftState.items = items;
+  reconcileSix();
+  persistState();
+  showToast('Pick #' + pick + ' corrected.');
+  return true;
+}
+
 /** Undo the most recent live turn (before transactions begin). */
 export function undoPick(): boolean {
   if (!turnCursor) return false;
@@ -1124,23 +1162,23 @@ function reconcileSix() {
 }
 
 /** Move only when effective; recheck ownership, cap, limits and clock at commit. */
-export function recordFreeAgent(drop: string, add: string, week?: number): boolean {
-  const check=previewRosterMove({type:'free-agent',drop,add},week);
+export function recordFreeAgent(drop: string, add: string, week?: number, coachId = userCoach?.id): boolean {
+  const check=previewRosterMove({type:'free-agent',drop,add,coachId},week);
   if(check.ok === false){showToast(check.reason,true);return false;}
   const row=dataById.get(add)!;
   const items={...draftState.items};
-  delete items[drop];
+  if (!draftState.planRoster.includes(drop)) delete items[drop];
   const req=requiredItemFor(row);if(req) items[add]=req;
   draftState.items=items;
   draftState.transactions=[...draftState.transactions,{
-    type:'free-agent',drop,add,addCost:row.c!,addSpecies:row.s,
+    type:'free-agent',coachId,drop,add,addCost:row.c!,addSpecies:row.s,
     ...(week?{agreementWeek:week}:{}),at:new SvelteDate().toISOString(),
   }];
   reconcileSix();persistState();showToast('Free-agent move recorded.');return true;
 }
 
-export function recordTrade(partnerId: string, give: string, get: string, week?: number): boolean {
-  const check=previewRosterMove({type:'trade',partnerId,give,get},week);
+export function recordTrade(partnerId: string, give: string, get: string, week?: number, coachId = userCoach?.id): boolean {
+  const check=previewRosterMove({type:'trade',partnerId,give,get,coachId},week);
   if(check.ok === false){showToast(check.reason,true);return false;}
   // Equipment stays with its exact Pokémon. Mandatory Mega stones cannot be swapped between forms.
   for (const id of [give,get]) {
@@ -1148,7 +1186,7 @@ export function recordTrade(partnerId: string, give: string, get: string, week?:
     if(required) draftState.items={...draftState.items,[id]:required};
   }
   draftState.transactions=[...draftState.transactions,{
-    type:'trade',userId:userCoach!.id,partnerId,give,get,
+    type:'trade',userId:coachId!,partnerId,give,get,
     ...(week?{agreementWeek:week}:{}),at:new SvelteDate().toISOString(),
   }];
   reconcileSix();persistState();showToast('Trade recorded.');return true;
@@ -1165,16 +1203,12 @@ export function startLiveDraft(names: string[], userPositionIndex: number): bool
     showToast('Choose a valid draft position.', true);
     return false;
   }
-  const cleanNames = names.map((n, i) => n.trim() || (i === 0 ? 'You' : `Coach ${i + 1}`));
+  const cleanNames = setupSeatNames(names, userPositionIndex);
   if (new SvelteSet(cleanNames.map((n) => n.toLowerCase())).size !== cleanNames.length) {
     showToast('Coach names must be unique.', true);
     return false;
   }
-  const userName = cleanNames[0];
-  const others = cleanNames.slice(1);
-  others.splice(userPositionIndex, 0, userName);
-
-  draftState.coaches = others.map((name) => ({ id: makeUid(), name }));
+  draftState.coaches = cleanNames.map((name) => ({ id: makeUid(), name }));
   draftState.userIndex = userPositionIndex;
   draftState.liveLeagueRules = pinnedRules(undefined, configMeta);
   draftState.mode = 'live';
@@ -1644,6 +1678,8 @@ export const store = {
   recordPick,
   passTurn,
   undoPick,
+  previewCorrection,
+  correctRecordedPick,
   saveToShortlist,
   saveToRoleShortlists,
   setSavedCandidateRoles,

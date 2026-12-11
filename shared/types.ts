@@ -381,6 +381,8 @@ export interface LiveLeagueRules extends FormOwnership {
 export type TransactionRecord =
   | {
       type: 'free-agent';
+      /** Legacy moves without a coach ID belong to the draft owner. */
+      coachId?: string;
       drop: string;
       add: string;
       addCost?: number;

@@ -198,6 +198,7 @@ function normalizeTransactions(raw: unknown): TransactionRecord[] {
     if (item.type === 'free-agent' && typeof item.drop === 'string' && typeof item.add === 'string') {
       list.push({
         type: 'free-agent',
+        ...(typeof item.coachId === 'string' && item.coachId ? {coachId:item.coachId}:{}),
         drop: item.drop,
         add: item.add,
         ...(typeof item.addCost === 'number' && Number.isFinite(item.addCost) && item.addCost >= 0 ? {addCost:item.addCost}:{}),
@@ -356,7 +357,10 @@ export function migrateState(raw: unknown, cfg?: RuntimeConfig | null): DraftSta
   // Repair only proven departed members of old live lineups; never substitute a new pick.
   if (mode === 'live' && transactions.length && coaches[userIndex]) {
     const roster = replayOwnership({coaches, userIndex, picks, transactions}, new Map()).rosters[coaches[userIndex].id] ?? [];
-    const departed = new Set(transactions.flatMap(tx => tx.type === 'free-agent' ? [tx.drop] : tx.userId === coaches[userIndex].id ? [tx.give] : []));
+    const myId = coaches[userIndex].id;
+    const departed = new Set(transactions.flatMap(tx => tx.type === 'free-agent'
+      ? (tx.coachId ?? myId) === myId ? [tx.drop] : []
+      : tx.userId === myId ? [tx.give] : tx.partnerId === myId ? [tx.get] : []));
     battleSix = battleSix.filter(id => !departed.has(id) || roster.includes(id));
   }
   const draftLog = Array.isArray(raw.draftLog)

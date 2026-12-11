@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
+  import { setupSeatNames } from '../lib/draftTurns.ts';
   import { describeDraft, setupCount, writeCheckpoint, type Replacement } from '../lib/draftRecovery.ts';
   import { exportFullBackup } from '../lib/migrate.ts';
   import ReplacementReview from './ReplacementReview.svelte';
@@ -21,12 +22,10 @@
       store.draftState.transactions.length > 0 ||
       store.draftState.battleSix.length > 0
   );
-  const order = $derived.by(() => {
-    const names = coachNames.map((n, i) => n.trim() || (i === 0 ? 'You' : 'Coach ' + (i + 1)));
-    const me = names.shift();
-    if (me) names.splice(userPosition - 1, 0, me);
-    return names;
-  });
+  const order = $derived(setupSeatNames(coachNames, userPosition - 1));
+  const previewSeats = $derived(order.length <= 16 || userPosition <= 16
+    ? order.slice(0, 16).map((name, index) => ({ name, index }))
+    : [...order.slice(0, 15).map((name, index) => ({ name, index })), {name: order[userPosition - 1], index: userPosition - 1}]);
   function cancelReview() {
     pending = null;
     void tick().then(() => document.getElementById('startReview')?.focus());
@@ -57,13 +56,8 @@
       2,
       Math.min(999, Number.isInteger(count) ? count : setupCount(0, store.configMeta))
     );
-    const user = store.draftState.coaches[store.draftState.userIndex];
-    const others = store.draftState.coaches.filter((_, i) => i !== store.draftState.userIndex);
+    return Array.from({ length: safeCount }, (_, i) => currentNames[i] ?? '');
 
-    return Array.from({ length: safeCount }, (_, i) => {
-      if (currentNames[i] != null && currentNames[i] !== '') return currentNames[i];
-      return i === 0 ? user?.name || 'You' : others[i - 1]?.name || `Coach ${i + 1}`;
-    });
   }
 
   $effect(() => {
@@ -73,7 +67,8 @@
         const count = setupCount(store.draftState.coaches.length, store.configMeta);
         coachCount = count;
         userPosition = (store.draftState.userIndex || 0) + 1;
-        coachNames = buildCoachNames(count);
+        coachNames = buildCoachNames(count, store.draftState.coaches.map(({name}, index) =>
+          name === (index === store.draftState.userIndex ? 'You' : 'Coach ' + (index + 1)) ? '' : name));
         setupError = '';
         pending = null;
         dialogEl?.showModal();
@@ -93,7 +88,7 @@
     const raw = Number((e.currentTarget as HTMLInputElement).value);
     coachCount = raw;
     const nextCount =
-      Number.isInteger(raw) && raw >= 2 && raw <= 999 ? raw : Math.max(2, Math.min(999, raw || 2));
+      Number.isInteger(raw) && raw >= 2 && raw <= 999 ? raw : Math.max(2, Math.min(999, Math.round(raw) || 2));
     coachNames = buildCoachNames(nextCount, coachNames);
     if (userPosition > nextCount) userPosition = nextCount;
     if (userPosition < 1) userPosition = 1;
@@ -115,7 +110,7 @@
       setupError = 'Coach list changed. Reopen Setup.';
       return;
     }
-    const clean = coachNames.map((n, i) => n.trim() || (i === 0 ? 'You' : `Coach ${i + 1}`));
+    const clean = setupSeatNames(coachNames, position);
     if (new SvelteSet(clean.map((n) => n.toLowerCase())).size !== clean.length) {
       setupError = 'Coach names must be unique.';
       return;
@@ -165,7 +160,7 @@
 
     <div class="dialog-body">
       <p class="help">
-        {store.pointCap} points · {store.pickCount} picks per coach · one pick per species, including regional and Mega forms.
+        {store.pointCap} points per coach · {store.currentLeague.minPickCount && store.currentLeague.minPickCount < store.pickCount ? store.currentLeague.minPickCount + '–' : ''}{store.pickCount} picks
       </p>
 
       {#if pending}<ReplacementReview review={pending.review} onCancel={cancelReview} onConfirm={confirmStart} />{:else}
@@ -195,24 +190,23 @@
       </div>
 
       </div>
-      <div class="field coach-field">
-        <label for="coachInput0">Coach names</label>
+      <fieldset class="coach-field">
+        <legend>Coach names in pick order</legend>
         <div id="coachInputs" class="coach-inputs">
           {#each coachNames as _name, i (i)}
-            <input
-              id={i === 0 ? 'coachInput0' : undefined}
-              class="input coach-name"
-              data-index={i}
-              bind:value={coachNames[i]}
-              aria-label={i === 0 ? 'Your coach name' : `Coach ${i + 1} name`}
-            />
+            <label class="coach-seat" class:own-seat={i === userPosition - 1}>
+              <span class="seat-heading">Seat {i + 1}{#if i === userPosition - 1}<strong>You</strong>{/if}</span>
+              <input class="input coach-name" data-index={i} bind:value={coachNames[i]}
+                aria-label={'Seat ' + (i + 1) + (i === userPosition - 1 ? ', your coach name' : ' coach name')}
+                placeholder={'Coach ' + (i + 1)} />
+            </label>
           {/each}
         </div>
-      </div>
+      </fieldset>
 
       <section class="order-preview" aria-label="Snake order preview">
         <strong>Round 1 order</strong>
-        <ol>{#each order.slice(0,16) as name, i (i)}<li>{name}{i===userPosition-1?' (you)':''}</li>{/each}</ol>
+        <ol>{#each previewSeats as seat (seat.index)}<li value={seat.index + 1} class:own-preview={seat.index === userPosition - 1}>{seat.name}{seat.index === userPosition - 1 ? ' (you)' : ''}</li>{/each}</ol>
         {#if order.length>16}<span>… and {order.length-16} more</span>{/if}
         <p class="help">Snake order. Your first two picks: {userPosition} and {2*clampedCount-userPosition+1}.</p>
       </section>{/if}
@@ -232,6 +226,10 @@
   .order-preview {margin-top:12px;padding:8px;border:1px solid var(--line2);}
   .order-preview ol {padding-left:2.5em;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:2px 2em;}
   .order-preview li {overflow-wrap:anywhere;}
-  .coach-field { margin-top: 18px; }
-  .coach-field label { margin-bottom: 6px; }
+  .coach-field { margin: 18px 0 0; padding: 0; border: 0; min-width: 0; }
+  .coach-field legend { margin-bottom: 7px; }
+  .coach-seat { min-width: 0; display: grid; gap: 3px; padding: 4px; border: 1px solid transparent; }
+  .seat-heading { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .own-seat { border-color: var(--accent); background: var(--surface-selected, var(--panel2)); }
+  .own-seat strong, .own-preview { font-weight: 700; color: var(--accent); }
 </style>

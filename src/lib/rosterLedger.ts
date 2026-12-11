@@ -1,5 +1,7 @@
-import type { CompactRow, DraftState, LiveLeagueRules, RuntimeConfig, TransactionRecord } from '../../shared/types.ts';
+import type { CompactRow, DraftState, LiveLeagueRules, RuntimeConfig, TransactionRecord, PickRecord } from '../../shared/types.ts';
 import { PICK_COUNT_DEFAULT, POINT_CAP_DEFAULT, legal } from '../../shared/scoring.ts';
+
+import type { RecordedTurn } from './draftTurns.ts';
 
 import { draftClaim, isMegaOwnership, rosterClaim } from './draftOwnership.ts';
 
@@ -38,9 +40,11 @@ export function replayOwnership(state: Ledger, rows: ReadonlyMap<string, Compact
   }
   const user = state.coaches[state.userIndex]?.id;
   for (const tx of state.transactions) {
-    if (tx.type === 'free-agent' && user) {
-      drop(user, tx.drop);
-      add(user, tx.add);
+    if (tx.type === 'free-agent') {
+      const coach = tx.coachId ?? user;
+      if (!coach || !Object.hasOwn(rosters, coach)) continue;
+      drop(coach, tx.drop);
+      add(coach, tx.add);
       terms.set(tx.add, {
         ...(tx.addCostEstimated || tx.addCost == null ? { estimated: true } : {}),
         cost: tx.addCost ?? rows.get(tx.add)?.c ?? null,
@@ -77,10 +81,49 @@ export function stabilizeTransactions(
 
 export type Ownership = ReturnType<typeof replayOwnership>;
 export type Operation =
-  { type: 'free-agent'; drop: string; add: string } | { type: 'trade'; partnerId: string; give: string; get: string };
+  ({ type: 'free-agent'; drop: string; add: string } | { type: 'trade'; partnerId: string; give: string; get: string }) & { coachId?: string };
 export type TransactionPreview =
   | { ok: false; reason: string }
   | { ok: true; before: number; after: number; partnerBefore?: number; partnerAfter?: number };
+
+/** Correct only the given absolute turn. Moves remain a separate ledger. */
+export function previewPickCorrection(
+  state: Ledger & Pick<DraftState, 'passedTurns'>,
+  turn: RecordedTurn | undefined,
+  row: CompactRow | undefined,
+  rows: ReadonlyMap<string, CompactRow>,
+  rules: LiveLeagueRules
+): {ok: false; reason: string} | {ok: true; picks: PickRecord[]; passedTurns: number[]; cost: number; before: number; after: number} {
+  if (!turn) return {ok:false,reason:'This turn no longer exists.'};
+  const ownCoach = state.coaches[state.userIndex]?.id;
+  if (state.transactions.some(tx => tx.type === 'free-agent'
+    ? (tx.coachId ?? ownCoach) === turn.coachId
+    : tx.userId === turn.coachId || tx.partnerId === turn.coachId))
+    return {ok:false,reason:'This coach has recorded roster moves. Their original picks are locked to preserve that history.'};
+  if (!row || !legal(row) || row.leagueStatus === 'unpriced' || !Number.isSafeInteger(row.c) || row.c! <= 0)
+    return {ok:false,reason:'Choose a legal, priced form.'};
+  if (turn.kind === 'pick' && turn.pokemonId === row.id)
+    return {ok:false,reason:'Choose a different form.'};
+  const index = turn.pick - 1 - state.passedTurns.filter(pick => pick < turn.pick).length;
+  const remaining = state.picks.filter((_, i) => turn.kind === 'pass' || i !== index);
+  const conflicts = (id: string, species: string, coach: string) =>
+    id === row.id || draftClaim(id, species, rules) === draftClaim(row.id, row.s, rules) ||
+    (coach === turn.coachId && rosterClaim(id, species, rules) === rosterClaim(row.id, row.s, rules));
+  if (remaining.some(pick => conflicts(pick.pokemonId, pick.species, pick.coachId)))
+    return {ok:false,reason:'This form conflicts with a recorded draft pick.'};
+  // A free-agent acquisition can be historical even if the form subsequently left its roster.
+  if (state.transactions.some(tx => tx.type === 'free-agent' &&
+    conflicts(tx.add, tx.addSpecies ?? rows.get(tx.add)?.s ?? tx.add, tx.coachId ?? ownCoach ?? '')))
+    return {ok:false,reason:'This form conflicts with a recorded free-agent acquisition.'};
+  const prior = remaining.filter(pick => pick.coachId === turn.coachId).reduce((sum, pick) => sum + pick.cost, 0);
+  const cost = row.c!;
+  if (prior + cost > rules.pointCap)
+    return {ok:false,reason:'This correction exceeds the ' + rules.pointCap + '-point cap (' + (prior + cost) + ' points).'};
+  const picks = remaining.slice();
+  picks.splice(index, 0, {round:turn.round, coachId:turn.coachId, pokemonId:row.id, species:row.s, cost});
+  return {ok:true,picks,passedTurns:state.passedTurns.filter(pick => pick !== turn.pick),cost,
+    before:prior + (turn.kind === 'pick' ? turn.cost : 0),after:prior + cost};
+}
 
 export function transactionPhase(completedAt: string | null, now: number): 'not-ready' | 'grace' | 'season' {
   const finished = Date.parse(completedAt ?? '');
@@ -98,9 +141,10 @@ export function previewTransaction(
   agreementWeek?: number
 ): TransactionPreview {
   const reject = (reason: string): TransactionPreview => ({ ok: false, reason });
-  const user = state.coaches[state.userIndex]?.id,
+  const ownerCoach = state.coaches[state.userIndex]?.id;
+  const user = op.coachId ?? ownerCoach,
     phase = transactionPhase(state.completedAt, now);
-  if (state.mode !== 'live' || !user || phase === 'not-ready')
+  if (state.mode !== 'live' || !user || !state.coaches.some(c => c.id === user) || phase === 'not-ready')
     return reject('Finish the draft and make-up picks first.');
   if (phase === 'season' && !(Number.isSafeInteger(agreementWeek) && agreementWeek! >= 1))
     return reject('Choose the agreement week. Record once effective.');
@@ -115,18 +159,20 @@ export function previewTransaction(
     }
     return total;
   };
+  const hasDropped = (coachId: string, id: string) => state.transactions.some(t =>
+    t.type === 'free-agent' && (t.coachId ?? ownerCoach) === coachId && t.drop === id);
   const roster = ledger.rosters[user] ?? [];
   const before = sum(roster);
   if (before == null) return reject('A historical acquisition price is unknown; the cap cannot be verified.');
   if (op.type === 'free-agent') {
     const { drop, add } = op,
       row = rows.get(add);
-    if (!drop || !roster.includes(drop)) return reject('Choose a Pokémon on your current roster to drop.');
+    if (!drop || !roster.includes(drop)) return reject('Choose a Pokémon on the current roster to drop.');
     if (!row || !legal(row) || row.c == null || !Number.isFinite(row.c) || row.c <= 0)
       return reject('Choose a legal, priced free agent.');
     if (drop === add) return reject('Choose a different Pokémon to add.');
-    if (state.transactions.some((t) => t.type === 'free-agent' && t.drop === add))
-      return reject('You can’t re-sign a Pokémon you dropped.');
+    if (hasDropped(user, add))
+      return reject('A coach cannot re-sign a form they dropped.');
     const owner = Object.entries(ledger.rosters).find(([coach, ids]) =>
       ids.some((id) => {
         if (coach === user && id === drop) return false;
@@ -142,7 +188,7 @@ export function previewTransaction(
           (state.coaches.find((c) => c.id === owner[0])?.name || 'another coach') +
           '’s roster.'
       );
-    if (state.transactions.filter((t) => t.type === 'free-agent').length >= rules.freeAgentLimit)
+    if (state.transactions.filter(t => t.type === 'free-agent' && (t.coachId ?? ownerCoach) === user).length >= rules.freeAgentLimit)
       return reject('The free-agent limit (' + rules.freeAgentLimit + ') has been reached.');
     const after = before - ledger.terms.get(drop)!.cost! + row.c;
     if (after > rules.pointCap)
@@ -158,8 +204,8 @@ export function previewTransaction(
     give === get
   )
     return reject('Choose one Pokémon per coach, from two coaches.');
-  if (state.transactions.some((t) => t.type === 'free-agent' && t.drop === get))
-    return reject('You can’t reacquire a Pokémon you dropped.');
+  if (hasDropped(user, get) || hasDropped(partnerId, give))
+    return reject('A coach cannot reacquire a form they dropped.');
   if (
     state.transactions.filter(
       (t) =>
