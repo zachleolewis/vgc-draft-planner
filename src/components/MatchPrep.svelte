@@ -4,6 +4,7 @@
   import { linkedMatchCoach, localMatchFields, MATCH_NAME_LIMIT, MATCH_NOTES_LIMIT, matchDateText,
     nextMatch, nextOpenWeek, scheduledMatchOrder, type MatchInput } from '../lib/matchSchedule.ts';
   import { store } from '../lib/state.svelte.ts';
+  import { isDrafteonSchedulePaste, parseDrafteonSchedulePaste, parseMatchPaste } from '../lib/matchSchedule.ts';
   import SpriteIcon from './SpriteIcon.svelte';
 
   const manual = '__manual__';
@@ -15,7 +16,13 @@
   let edit = $state<{ id: string | null; choice: string; input: MatchInput } | null>(null);
   let pasteOpen = $state(false);
   let clipboardText = $state('');
-  let pastePreview = $state<ScheduledMatch[]>([]);
+  let reviewing = $state(false);
+  let pasteRows = $state<{ key: number; sourceName: string; input: MatchInput }[]>([]);
+  let drafteonUser = $state('');
+  let missingWeeks = $state<number[]>([]);
+  const isDrafteon = $derived(isDrafteonSchedulePaste(clipboardText));
+  const pasteReview = $derived(store.previewSchedulePaste(pasteRows.map(row=>row.input)));
+  const invalidRows = $derived(pasteReview.filter(row=>row.error).length);
   let pasteArea = $state<HTMLTextAreaElement>();
   let confirmRemove = $state(false);
   let error = $state('');
@@ -55,7 +62,10 @@
     edit = null;
     pasteOpen = true;
     clipboardText = '';
-    pastePreview = [];
+    pasteRows = [];
+    missingWeeks = [];
+    reviewing = false;
+    drafteonUser = store.userCoach?.name ?? '';
     confirmRemove = false;
     error = '';
     void tick().then(() => pasteArea?.focus());
@@ -65,18 +75,28 @@
     event.preventDefault();
     error = '';
     try {
-      pastePreview = store.previewSchedulePaste(clipboardText).added;
+      const result = isDrafteon ? parseDrafteonSchedulePaste(clipboardText,drafteonUser) :
+        {inputs:parseMatchPaste(clipboardText),missingWeeks:[]};
+      pasteRows = result.inputs.map((input,key)=>{
+        const coach=linkedMatchCoach(input,store.draftState.coaches,myId);
+        return {key,sourceName:input.opponentName,input:{...input,opponentId:coach?.id ?? null}};
+      });
+      missingWeeks = result.missingWeeks;
+      reviewing = true;
+      void tick().then(() => document.getElementById('prep-paste-review-heading')?.focus());
     } catch (cause) { error = (cause as Error).message; }
   }
 
-  function savePaste() {
-    if (!pastePreview.length) return;
+  function savePaste(event: SubmitEvent) {
+    event.preventDefault();
+    if (!pasteRows.length || invalidRows) return;
     try {
-      const ids = store.addScheduledMatches(clipboardText);
+      const ids = store.addScheduledMatches(pasteRows.map(row=>row.input));
       selectedId = ids[0];
       update = ids.length + ' matches added.';
       pasteOpen = false;
-      pastePreview = [];
+      pasteRows = [];
+      reviewing = false;
       void focusPanel();
     } catch (cause) { error = (cause as Error).message; }
   }
@@ -180,22 +200,72 @@
       <section class="match-detail" aria-labelledby="prep-detail-title" bind:this={area} tabindex="-1">
         {#if pasteOpen}
           <h3 id="prep-detail-title">Paste schedule</h3>
-          <form onsubmit={previewPaste}>
-            <label class="field">Schedule rows
-              <textarea rows="5" maxlength="24000" bind:this={pasteArea} bind:value={clipboardText}
-                aria-describedby="prep-paste-hint" oninput={() => {pastePreview=[]; error='';}}></textarea>
-            </label>
-            <p id="prep-paste-hint" class="muted">Copy Week and Opponent columns from a spreadsheet. Optional columns: Date (YYYY-MM-DD), Time (24-hour, local).</p>
-            {#if error}<p role="alert" class="error">{error}</p>{/if}
-            {#if pastePreview.length}
-              <p role="status">{pastePreview.length} {pastePreview.length === 1 ? 'match' : 'matches'} ready to add.</p>
-              <ul class="paste-preview" aria-label="Schedule preview">
-                {#each pastePreview as match (match.id)}<li>Week {match.week} · {match.opponentName} · {matchDateText(match)}</li>{/each}
-              </ul>
+          <form onsubmit={reviewing ? savePaste : previewPaste}>
+            {#if !reviewing}
+              <label class="field">Schedule rows
+                <textarea rows="5" maxlength="300000" bind:this={pasteArea} bind:value={clipboardText}
+                  aria-describedby="prep-paste-hint" oninput={() => {error='';}}></textarea>
+              </label>
+              <p id="prep-paste-hint" class="muted">Paste spreadsheet columns (Week, Opponent, optional YYYY-MM-DD date and local 24-hour time) or Drafteon tables with username links and Week headings.</p>
+              {#if isDrafteon}
+                <label class="field">Your Drafteon username
+                  <input type="text" maxlength="80" bind:value={drafteonUser} />
+                </label>
+              {/if}
+            {:else}
+              <h4 id="prep-paste-review-heading" tabindex="-1">Review and edit matches</h4>
+              <p class="muted">Choose a coach to load their roster. Exact name matches are preselected; unlinked names can still be saved.</p>
+              {#if missingWeeks.length}
+                <p class="paste-warning">Not in this paste: {missingWeeks.length === 1 ? 'Week' : 'Weeks'} {missingWeeks.join(', ')}. Only matched rows below can be imported.</p>
+              {/if}
+              <p role="status">{invalidRows ? invalidRows + ' to fix before saving.' :
+                pasteRows.length ? pasteRows.length + (pasteRows.length===1 ? ' match ready to add.' : ' matches ready to add.') : 'No matches left to add.'}</p>
+              {#each pasteRows as row, index (row.key)}
+                <fieldset class="paste-row">
+                  <legend>Match {index+1} · {row.sourceName}</legend>
+                  <div class="paste-row-fields">
+                    <label class="field">Week
+                      <input type="number" min="1" max="999" step="1" bind:value={row.input.week} aria-label={'Week for pasted match ' + (index+1)} />
+                    </label>
+                    <label class="field">Link to coach
+                      <select value={row.input.opponentId ?? ''} aria-label={'Coach for pasted match ' + (index+1)}
+                        onchange={(event)=>{row.input.opponentId=event.currentTarget.value || null;}}>
+                        <option value="">Use opponent name</option>
+                        {#each coaches as coach (coach.id)}<option value={coach.id}>{coach.name}</option>{/each}
+                      </select>
+                    </label>
+                    {#if !row.input.opponentId}
+                      <label class="field">Opponent name
+                        <input type="text" maxlength={MATCH_NAME_LIMIT} bind:value={row.input.opponentName}
+                          aria-label={'Opponent name for pasted match ' + (index+1)} />
+                      </label>
+                    {/if}
+                    <details class="paste-when" open={Boolean(row.input.date)}>
+                      <summary>Date and time{row.input.date ? ': ' + row.input.date : ''}</summary>
+                      <div class="match-fields">
+                        <label class="field">Date
+                          <input type="date" bind:value={row.input.date} aria-label={'Date for pasted match ' + (index+1)}
+                            onchange={() => {if (!row.input.date) row.input.time='';}} />
+                        </label>
+                        <label class="field">Time
+                          <input type="time" bind:value={row.input.time} disabled={!row.input.date}
+                            aria-label={'Time for pasted match ' + (index+1)} />
+                        </label>
+                      </div>
+                    </details>
+                  </div>
+                  {#if pasteReview[index]?.error}<p role="alert" class="error">{pasteReview[index]?.error}</p>
+                  {:else}<p class="muted">{pasteReview[index]?.match?.opponentId ? 'Roster linked' : 'Roster not linked'}</p>{/if}
+                  <button type="button" class="btn small" aria-label={'Remove pasted match ' + (index+1)}
+                    onclick={() => {pasteRows=pasteRows.filter(other=>other.key!==row.key);}}>Remove row</button>
+                </fieldset>
+              {/each}
             {/if}
+            {#if error}<p role="alert" class="error">{error}</p>{/if}
             <div class="prep-actions">
-              {#if pastePreview.length}
-                <button type="button" class="btn primary" onclick={savePaste}>Add {pastePreview.length} {pastePreview.length === 1 ? 'match' : 'matches'}</button>
+              {#if reviewing}
+                <button type="submit" class="btn primary" disabled={!pasteRows.length || Boolean(invalidRows)}>Add {pasteRows.length} {pasteRows.length === 1 ? 'match' : 'matches'}</button>
+                <button type="button" class="btn" onclick={() => {reviewing=false;error='';void tick().then(()=>pasteArea?.focus());}}>Back to pasted text</button>
               {:else}<button type="submit" class="btn primary" disabled={!clipboardText.trim()}>Review schedule</button>{/if}
               <button type="button" class="btn" onclick={() => {pasteOpen=false; error=''; void tick().then(() => startButton?.focus());}}>Cancel</button>
             </div>
@@ -336,7 +406,13 @@
   textarea { resize: vertical; }
   .match-notes, .roster-section, .remove-confirm { border-top: 1px solid var(--line); padding-top: .55rem; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .paste-preview { margin: 0; padding-left: 1.3rem; }
+  .paste-row { min-width: 0; border: 1px solid var(--line2); padding: .5rem; display: grid; gap: .4rem; }
+  .paste-row > button { justify-self: start; }
+  .paste-row-fields { display: grid; grid-template-columns: minmax(4.5rem, .4fr) repeat(2,minmax(min(100%,10rem),1fr)); gap: .5rem; }
+  .paste-when { grid-column: 1 / -1; }
+  .paste-when summary { cursor: pointer; color: var(--accent2); }
+  .paste-warning { border-left: 2px solid var(--accent2); padding-left: .5rem; }
+  @media (max-width: 640px) { .paste-row-fields { grid-template-columns: minmax(0, 1fr); } }
   .match-notes p { white-space: pre-wrap; }
   .match-rosters { margin-top: .3rem; }
   .match-rosters > section { min-width: 0; border: 1px solid var(--line2); padding: .4rem; }

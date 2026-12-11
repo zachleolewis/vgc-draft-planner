@@ -35,7 +35,7 @@ import { publicRanking } from '../../shared/rankingEvidence.ts';
 import { normalizeTheme, readTheme, writeTheme, readSpriteTheme, writeSpriteTheme, type ThemePreference, type SpriteTheme } from './appearance.ts';
 import { draftClaim, ownershipFields, rosterClaim } from './draftOwnership.ts';
 import { pinnedRules, replayOwnership, previewPickCorrection, previewTransaction, stabilizeTransactions, type Operation } from './rosterLedger.ts';
-import { linkedMatchCoach, matchFromInput, parseMatchPaste, type MatchInput } from './matchSchedule.ts';
+import { linkedMatchCoach, matchFromInput, reviewMatchBatch, type MatchInput } from './matchSchedule.ts';
 import { editFlowOptions } from './draftFlow.ts';
 import { recordedTurns, setupSeatNames, snakeOrder } from './draftTurns.ts';
 import { loadCatalogFeed, saveCatalogFeed } from './db.ts';
@@ -1392,24 +1392,18 @@ export function saveScheduledMatch(input: MatchInput, id?: string): string {
   return match.id;
 }
 
-export function previewSchedulePaste(text: string) {
-  const next = [...draftState.schedule];
-  const added = parseMatchPaste(text).map((input, index) => {
-    try {
-      const id = globalThis.crypto?.randomUUID?.() ?? makeUid();
-      const candidate = matchFromInput(input,id,next,draftState.coaches,userCoach?.id);
-      next.push(candidate);
-      return candidate;
-    } catch (cause) {
-      throw new Error('Match ' + (index + 1) + ': ' + (cause as Error).message, {cause});
-    }
-  });
-  return {next,added};
+export function previewSchedulePaste(inputs: readonly MatchInput[]) {
+  return reviewMatchBatch(inputs,draftState.schedule,draftState.coaches,userCoach?.id,index=>'preview-match-'+index);
 }
 
-export function addScheduledMatches(text: string): string[] {
-  const {next,added} = previewSchedulePaste(text);
-  writeMatchSchedule(next);
+export function addScheduledMatches(inputs: readonly MatchInput[]): string[] {
+  const result = reviewMatchBatch(inputs,draftState.schedule,draftState.coaches,userCoach?.id,
+    ()=>globalThis.crypto?.randomUUID?.() ?? makeUid());
+  const invalid=result.findIndex(row=>!row.match);
+  if (invalid!==-1) throw new Error('Match '+(invalid+1)+': '+result[invalid].error);
+  const added=result.flatMap(row=>row.match ? [row.match] : []);
+  if (!added.length) return [];
+  writeMatchSchedule([...draftState.schedule,...added]);
   return added.map(m=>m.id);
 }
 

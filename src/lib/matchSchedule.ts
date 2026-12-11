@@ -84,7 +84,7 @@ export function parseMatchPaste(input: string): MatchInput[] {
   if (input.length > 24000) throw new Error('Paste a smaller schedule.');
   const lines = input.replace(/^\uFEFF/,'').split(/\r?\n/).map((line,index) => ({line,index})).filter(({line})=>line.trim());
   if (lines[0]?.line.split('\t')[0].trim().toLowerCase() === 'week') lines.shift();
-  if (!lines.length) throw new Error('Paste at least one match row.');
+  if (!lines.length || lines.length>SCHEDULE_LIMIT) throw new Error('Paste between 1 and ' + SCHEDULE_LIMIT + ' match rows.');
   return lines.map(({line,index})=>{
     const values = line.split('\t').map(s=>s.trim());
     const [week,opponentName,date='',time=''] = values;
@@ -93,6 +93,54 @@ export function parseMatchPaste(input: string): MatchInput[] {
     if (date && !validMatchDate(date)) throw new Error('Line ' + (index + 1) + ': use YYYY-MM-DD for the date.');
     if (time && (!date || !timeText.test(time))) throw new Error('Line ' + (index + 1) + ': use HH:MM with a date.');
     return {week:Number(week),opponentId:null,opponentName,date,time,notes:''};
+  });
+}
+
+
+export function isDrafteonSchedulePaste(input: string): boolean {
+  return /https:\/\/drafteon\.com\/users\/[^\s)]+\/stats/i.test(input) &&
+    /^\s*WEEK\s+#?\d+(?:\s*svg)?\s*$/im.test(input);
+}
+
+/** Reads only text the user copied. No request is made to Drafteon. */
+export function parseDrafteonSchedulePaste(input: string, myName: string): { inputs: MatchInput[]; missingWeeks: number[] } {
+  if (input.length > 300000) throw new Error('Paste a smaller set of Drafteon weeks.');
+  if (!myName.trim()) throw new Error('Enter your Drafteon username to find your matches.');
+  let week=0;
+  const inputs: MatchInput[]=[];
+  const seen=new Set<string>();
+  for (const line of input.split(/\r?\n/)) {
+    const header=line.match(/^\s*WEEK\s+#?(\d+)(?:\s*svg)?\s*$/i);
+    if (header) { week=Number(header[1]); continue; }
+    if (!week || week>999 || !/\|\s*versus\s*\|/i.test(line)) continue;
+    const names=[...line.matchAll(/\[([^\]\r\n]{1,80})\]\(https:\/\/drafteon\.com\/users\/[a-z0-9_-]+\/stats\)/gi)].map(m=>m[1]);
+    if (names.length!==2 || names.filter(n=>nameKey(n)===nameKey(myName)).length!==1) continue;
+    const opponentName=names.find(n=>nameKey(n)!==nameKey(myName))!;
+    const key=week+':'+nameKey(opponentName);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    inputs.push({week,opponentId:null,opponentName,date:'',time:'',notes:''});
+  }
+  if (!inputs.length) throw new Error('No matching Drafteon rows found. Check your username, or paste Week and Opponent columns.');
+  if (inputs.length>SCHEDULE_LIMIT) throw new Error('Paste at most '+SCHEDULE_LIMIT+' matches at a time.');
+  const total=Number(input.match(/WEEK\s+\d+\s+OF\s+(\d+)(?!\d)/i)?.[1]);
+  const found=new Set(inputs.map(row=>row.week));
+  const missingWeeks=Number.isSafeInteger(total) && total>0 && total<=999
+    ? Array.from({length:total},(_,i)=>i+1).filter(n=>!found.has(n)) : [];
+  return {inputs,missingWeeks};
+}
+
+export function reviewMatchBatch(inputs: readonly MatchInput[], schedule: readonly ScheduledMatch[],
+  coaches: readonly Coach[], myId: string | undefined, idFor: (index: number) => string) {
+  const next=[...schedule];
+  return inputs.map((input,index)=>{
+    try {
+      const match=matchFromInput(input,idFor(index),next,coaches,myId);
+      next.push(match);
+      return {match, error:null};
+    } catch (cause) {
+      return {match:null, error:(cause as Error).message};
+    }
   });
 }
 

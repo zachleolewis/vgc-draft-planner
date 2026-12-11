@@ -496,9 +496,17 @@ try {
     await prep.getByRole('button',{name:'Review schedule',exact:true}).click();
     await prep.getByRole('alert').filter({hasText:/already scheduled/}).waitFor();
     assert.equal(await page.evaluate(()=>window.state.schedule.length),1);
+    assert.equal(await prep.getByRole('button',{name:'Add 2 matches',exact:true}).isDisabled(),true);
+    assert.equal(await prep.getByLabel('Coach for pasted match 2',{exact:true}).inputValue(),'prep-b');
+    await prep.getByLabel('Week for pasted match 2',{exact:true}).fill('4');
+    assert.equal(await prep.getByRole('button',{name:'Add 2 matches',exact:true}).isEnabled(),true);
+    await prep.getByRole('button',{name:'Back to pasted text',exact:true}).click();
     await prep.getByLabel('Schedule rows').fill('Week\tOpponent\tDate\tTime\n3\tHazards player\n2\tField tester\t2030-12-20');
     await prep.getByRole('button',{name:'Review schedule',exact:true}).click();
+    await prep.getByLabel('Coach for pasted match 2',{exact:true}).selectOption('prep-b');
     await prep.getByRole('button',{name:'Add 2 matches',exact:true}).click();
+    await prep.getByRole('button',{name:'Week 2, SpikeShock',exact:true}).click();
+    await prep.getByRole('region',{name:'Opponent roster'}).getByText('Latios',{exact:true}).waitFor();
     await prep.getByRole('button',{name:'Week 1, SpikeShock',exact:true}).click();
     await prep.getByRole('button',{name:'Edit match',exact:true}).click();
     assert.equal(await prep.getByLabel('Start time').inputValue(),'19:30');
@@ -541,8 +549,20 @@ try {
       await page.getByRole('button',{name:'Done',exact:true}).click();
       await prep.getByRole('heading',{name:'No matches scheduled',exact:true}).waitFor();
       await page.getByLabel('Switch league').selectOption('');
-      await prep.getByRole('button',{name:'Week 2, Field tester',exact:true}).waitFor();
+      await prep.getByRole('button',{name:'Week 2, SpikeShock',exact:true}).waitFor();
     }
+    await prep.getByRole('button',{name:'Paste schedule',exact:true}).click();
+    const drafteon = ['WEEK 1 OF 8','WEEK 3svg','| [Third](https://drafteon.com/users/usr_synth_3/stats) | versus | [SoupTest](https://drafteon.com/users/usr_synth_me/stats) |',
+      'WEEK 4svg','| [SoupTest](https://drafteon.com/users/usr_synth_me/stats) | versus | [Fourth](https://drafteon.com/users/usr_synth_4/stats) |'].join('\n');
+    await prep.getByLabel('Schedule rows').fill(drafteon);
+    await prep.getByLabel('Your Drafteon username').fill('SoupTest');
+    await prep.getByRole('button',{name:'Review schedule',exact:true}).click();
+    await prep.getByText(/Not in this paste: Weeks 1, 2, 5, 6, 7, 8/).waitFor();
+    assert.equal(await prep.getByLabel('Week for pasted match 2',{exact:true}).inputValue(),'4');
+    await prep.getByRole('button',{name:'Remove pasted match 2',exact:true}).click();
+    await prep.getByLabel('Opponent name for pasted match 1',{exact:true}).fill('Third edited');
+    await prep.getByRole('button',{name:'Add 1 match',exact:true}).click();
+    await prep.getByRole('heading',{name:'vs Third edited',exact:true}).waitFor();
     await page.close();
   }
 

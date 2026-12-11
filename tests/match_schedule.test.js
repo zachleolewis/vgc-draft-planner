@@ -64,3 +64,34 @@ test('played snapshots survive backup and note edits, old backups load empty',()
   assert.deepEqual(edited.rosters,m.rosters);
   assert.throws(()=>build({opponentId:null,opponentName:'Someone else'},'m1',[m]),/upcoming/);
 });
+
+test('Drafteon copied weeks select only the named coach and report missing weeks',()=>{
+  const { parseDrafteonSchedulePaste, isDrafteonSchedulePaste }=require('../src/lib/matchSchedule.ts');
+  const profile=(name,id) => '['+name+'](https://drafteon.com/users/usr_'+id+'/stats)';
+  const a=profile('MyUser','mine'), b=profile('First rival','rival'), c=profile('Second rival','other');
+  const raw=['CHAMPIONSVGC Reg. M-DWEEK 1 OF 8Rules','WEEK 1svg','| '+b+' | versus | '+a+' |','| '+b+' | versus | '+c+' |',
+    'WEEK 2svg','| '+a+' | versus | '+c+' |','| '+a+' | versus | '+c+' |'].join('\n');
+  assert.ok(isDrafteonSchedulePaste(raw));
+  const snapshot=parseDrafteonSchedulePaste(raw,'  myuser ');
+  assert.deepEqual(snapshot.inputs.map(m=>[m.week,m.opponentName,m.date,m.time]),[[1,'First rival','',''],[2,'Second rival','','']]);
+  assert.deepEqual(snapshot.missingWeeks,[3,4,5,6,7,8]);
+  const rest=Array.from({length:6},(_,i)=>'WEEK '+(i+3)+'svg\n| '+a+' | versus | '+profile('Coach '+(i+3),'week_'+i)+' |').join('\n');
+  const full=parseDrafteonSchedulePaste(raw+'\n'+rest,'MyUser');
+  assert.deepEqual(full.inputs.map(row=>row.week),[1,2,3,4,5,6,7,8]);
+  assert.deepEqual(full.missingWeeks,[]);
+
+  assert.throws(()=>parseDrafteonSchedulePaste(raw,'Wrong coach'),/No matching/);
+});
+
+test('editable review detects existing and batch duplicates, and saves the resolved coach authority',()=>{
+  const {reviewMatchBatch}=require('../src/lib/matchSchedule.ts');
+  const saved=[build()];
+  const check=inputs=>reviewMatchBatch(inputs,saved,coaches,'a',index=>'preview-'+index);
+  const alias={...input,opponentName:'Different username',opponentId:'b'};
+  assert.match(check([alias])[0].error,/already scheduled/);
+  const mapped=check([{...alias,week:2},{...alias,week:2},{...alias,week:3,opponentId:null}]);
+  assert.equal(mapped[0].match?.opponentId,'b'); assert.equal(mapped[0].match?.opponentName,'SpikeShock');
+  assert.match(mapped[1].error,/already scheduled/);
+  assert.equal(mapped[2].match?.opponentId,null);
+  assert.equal(saved.length,1);
+});
