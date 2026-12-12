@@ -93,6 +93,7 @@
 
 <section class="settings-card" aria-labelledby="league-title">
   <h3 id="league-title">Draft leagues</h3>
+  <p class="help">Restore a full backup in Plans. League JSON here is rules and prices only.</p>
   <label class="field">Active league
     <select value={store.activeLeagueId} onchange={(event) => {
       if (!store.switchLeague(event.currentTarget.value)) event.currentTarget.value = store.activeLeagueId;
@@ -100,7 +101,7 @@
     }}>
       <option value="">{store.defaultLeague.name} (Built-in)</option>
       {#each store.leagueSlots as slot (slot.id)}
-        <option value={slot.id}>{slot.pack.name}</option>
+        <option value={slot.id}>{store.leagueOptionName(slot.id)}</option>
       {/each}
     </select>
   </label>

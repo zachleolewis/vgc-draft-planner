@@ -137,6 +137,21 @@ export async function writeOfflinePlan(name: string, state: DraftState): Promise
   return { ok: true, name: clean };
 }
 
+/** Write a new league's plans in a single transaction, or remove them after a failed restore. */
+export async function applyOfflinePlanBatch(
+  plans: readonly { id: string; state: DraftState }[],
+  remove: readonly string[] = [],
+): Promise<void> {
+  if (!plans.length && !remove.length) return;
+  const saved = await withStore(PLANS_STORE, 'readwrite', (store) => {
+    const requests = plans.map(({id, state}): IDBRequest =>
+      store.add({ id, state: toPlain(state), updatedAt: new Date().toISOString() }));
+    for (const id of remove) requests.push(store.delete(id));
+    return requests[requests.length - 1]!;
+  });
+  if (saved === null) throw new Error('Browser storage for saved plans is unavailable.');
+}
+
 /** Delete an offline draft plan by name from IndexedDB. */
 export async function deleteOfflinePlan(name: string): Promise<void> {
   if (typeof indexedDB === 'undefined' || !name) return;

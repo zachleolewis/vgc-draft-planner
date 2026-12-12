@@ -1,6 +1,6 @@
 import { leagueScope } from './leagueStorage.ts';
 import type { DraftState } from '../../shared/types.ts';
-import { listOfflinePlans, readOfflinePlan, writeOfflinePlan } from './db.ts';
+import { applyOfflinePlanBatch, listOfflinePlans, readOfflinePlan, writeOfflinePlan } from './db.ts';
 
 function isOfflineMode(): boolean {
   return typeof window === 'undefined' || Boolean(window.offlineBundle);
@@ -8,6 +8,14 @@ function isOfflineMode(): boolean {
 
 const customPrefix = (scope: string) => '__vgc_league_' + scope + '__';
 const legacy = (name: string) => !name.startsWith('__vgc_league_');
+
+/** A portable restore only writes into a new, empty namespace. */
+export async function restoreNamedPlans(scope: string, plans: readonly { name: string; state: DraftState }[]) {
+  await applyOfflinePlanBatch(plans.map(({ name, state }) => ({ id: customPrefix(scope) + name, state })));
+}
+export async function rollbackNamedPlans(scope: string, plans: readonly { name: string }[]) {
+  await applyOfflinePlanBatch([], plans.map(({ name }) => customPrefix(scope) + name));
+}
 
 /** List saved plan names from the local server or IndexedDB fallback. */
 export async function listPlans(): Promise<string[]> {

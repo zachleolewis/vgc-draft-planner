@@ -99,6 +99,17 @@ export function exportCsv(opts: ExportCsvOptions): string {
   return csv;
 }
 
+/** Name a backup by its league and the device-local date of export. */
+export function leagueBackupFilename(leagueName: string, exportedAt: string): string {
+  const date = new Date(exportedAt);
+  const slug = leagueName.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+  const name = [...slug].slice(0, 55).join('').replace(/-$/, '') || 'Draft-League';
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${name}-Backup-${year}-${month}-${day}.json`;
+}
+
 /** Export a JSON-serializable object as a downloadable `.json` file. */
 export function exportJson(dataObj: unknown, filename = 'CTCL_M-D_Plan.json'): string {
   const json = JSON.stringify(dataObj, null, 2);

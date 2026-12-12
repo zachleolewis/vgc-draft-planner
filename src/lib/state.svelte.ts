@@ -49,7 +49,8 @@ import {
   normalizeFilters,
   validateFeedPayload,
 } from './migrate.ts';
-import { listPlans, readPlan, writePlan } from './planStorage.ts';
+import { listPlans, readPlan, restoreNamedPlans, rollbackNamedPlans, writePlan } from './planStorage.ts';
+import { BUILT_IN_LEAGUE_ID, leagueIdPattern, LEAGUE_BACKUP_VERSION, snapshotLeaguePack, validateLeagueBackup, type LeagueBackup } from './leagueBackup.ts';
 import {
   activeFilterChips,
   availableRows,
@@ -67,7 +68,7 @@ import {
 } from './boardViewPreferences.ts';
 import { preciseRoleNames, projectSetRoles } from './rolePreview.ts';
 import { safeWebUrl } from './live.ts';
-import { exportCsv, exportJson } from './export.ts';
+import { exportCsv, exportJson, leagueBackupFilename } from './export.ts';
 import type { WikiKind } from './wiki.ts';
 import { applyPlanRoles, normalizeRoleRules, type RoleRule } from './roleRules.ts';
 
@@ -426,16 +427,19 @@ function loadStoredDraftState(): DraftState {
 }
 
 
+function compatibleLeagueSlots(raw: unknown): LeagueSlot[] {
+  return Array.isArray(raw) ? raw.slice(0, 40).flatMap((slot: LeagueSlot) => {
+    try {
+      if (typeof slot.id !== 'string' || !leagueIdPattern.test(slot.id)) return [];
+      const pack = validateLeaguePack(slot.pack);
+      return pack.regulation === defaultPack.regulation ? [{ id: slot.id, pack }] : [];
+    } catch { return []; }
+  }) : [];
+}
+
 function loadLeagueSlots() {
   try {
-    const raw = JSON.parse(localStorage.getItem(LEAGUE_KEY) || '[]');
-    leagueSlots = Array.isArray(raw) ? raw.slice(0, 40).flatMap((slot: LeagueSlot) => {
-      try {
-        if (typeof slot.id !== 'string' || !/^[a-z0-9-]{8,64}$/.test(slot.id)) return [];
-        const pack = validateLeaguePack(slot.pack);
-        return pack.regulation === defaultPack.regulation ? [{ id: slot.id, pack }] : [];
-      } catch { return []; }
-    }) : [];
+    leagueSlots = compatibleLeagueSlots(JSON.parse(localStorage.getItem(LEAGUE_KEY) || '[]'));
     const wanted = localStorage.getItem(ACTIVE_LEAGUE_KEY) || '';
     activeLeagueId = leagueSlots.some((slot) => slot.id === wanted) ? wanted : '';
     setLeagueScope(activeLeagueId);
@@ -1478,18 +1482,106 @@ export async function listSavedPlanNames(): Promise<string[]> {
   return listPlans();
 }
 
-export function exportFullPlanBackup(filename = 'CTCL_M-D_Backup.json'): string {
-  const payload = exportFullBackup(draftState, savedViews, layoutState, viewPreferences);
+export async function exportFullPlanBackup(): Promise<string> {
+  if (!rawData.length) throw new Error('Wait for the league catalog to load.');
+  const current = activeLeagueId;
+  const league = { id: current || BUILT_IN_LEAGUE_ID, pack: snapshotLeaguePack(activePack ?? defaultPack, rawData) };
+  const snapshot = JSON.stringify(exportFullBackup(draftState, savedViews, layoutState, viewPreferences));
+  const names = await listPlans();
+  if (activeLeagueId !== current) throw new Error('League changed. Export again.');
+  const namedPlans = await Promise.all(names.map(async name => {
+    const state = await readPlan(name);
+    if (!state) throw new Error('Could not read saved plan "' + name + '". No incomplete backup downloaded.');
+    return { name, state };
+  }));
+  if (activeLeagueId !== current) throw new Error('League changed. Export again.');
+  const payload: LeagueBackup = { ...JSON.parse(snapshot), backupVersion: LEAGUE_BACKUP_VERSION, league, namedPlans };
+  const filename = leagueBackupFilename(league.pack.name, payload.exportedAt);
   const json = exportJson(payload, filename);
   showToast(`${filename} exported.`);
   return json;
 }
 
-export function importFullPlanBackup(raw: unknown): void {
+export function reviewPortableBackup(raw: unknown) {
+  if (!rawData.length) throw new Error('Wait for the league catalog to load.');
+  const imported = validateLeagueBackup(raw, catalogConfig);
+  const { pack } = imported.league;
+  if (pack.regulation !== defaultPack.regulation) {
+    throw new Error('This backup needs the ' + pack.regulation + ' catalog. No changes made.');
+  }
+  const reviewed = reviewLeague(pack, rawData);
+  const effectivePrices = applyLeagueRows(rawData, pack).filter(row => row.leagueStatus === 'priced').length;
+  if (effectivePrices !== pack.entries.filter(row => row.status === 'priced').length) {
+    throw new Error('This catalog cannot restore every priced form. ' + reviewed.issues.slice(0, 3).join('; '));
+  }
+  return { ...imported, priceCounts: { priced: reviewed.priced, banned: reviewed.banned, unpriced: reviewed.unpriced } };
+}
+
+/** Never overwrite a destination league. Preserve the original ID when it is unused. */
+export async function restorePortableBackup(raw: unknown, restoreBoard: boolean): Promise<void> {
+  const imported = reviewPortableBackup(raw);
+  const current = activeLeagueId;
+  const rawIndex = localStorage.getItem(LEAGUE_KEY);
+  const rawSelection = localStorage.getItem(ACTIVE_LEAGUE_KEY);
+  const storedSlots: unknown = JSON.parse(rawIndex ?? '[]');
+  if (!Array.isArray(storedSlots)) throw new Error('The saved league list is unreadable. No changes made.');
+  if ((rawSelection ?? '') !== current ||
+    JSON.stringify(compatibleLeagueSlots(storedSlots)) !== JSON.stringify(leagueSlots)) {
+    throw new Error('The league list changed in another tab. Reload and review again.');
+  }
+  if (draftSaveStatus === 'error') throw new Error('Autosave failed. Export your current draft before switching.');
+  if (storedSlots.length >= 40) throw new Error('Up to 40 custom leagues can be saved in this browser.');
+  const stateKey = (id: string) => leagueScopedKey(STORAGE_KEY, id);
+  const occupied = (id: string) => id === BUILT_IN_LEAGUE_ID ||
+    storedSlots.some(slot => slot?.id === id) || localStorage.getItem(stateKey(id)) !== null;
+  let id = imported.league.id;
+  while (occupied(id)) id = globalThis.crypto?.randomUUID?.() || makeUid() + '-' + makeUid();
+  const slot = { id, pack: imported.league.pack };
+  const staged: { key: string; previous: string | null }[] = [];
+  const save = (key: string, value: string) => {
+    const previous = localStorage.getItem(key);
+    localStorage.setItem(key, value);
+    staged.push({ key, previous });
+  };
+
+  await restoreNamedPlans(id, imported.namedPlans);
+  try {
+    if (current !== activeLeagueId || rawIndex !== localStorage.getItem(LEAGUE_KEY) ||
+      rawSelection !== localStorage.getItem(ACTIVE_LEAGUE_KEY) || occupied(id)) {
+      throw new Error('The league list changed. Review and import again.');
+    }
+    save(stateKey(id), JSON.stringify(imported.state));
+    save(LEAGUE_KEY, JSON.stringify([...storedSlots, slot]));
+    save(ACTIVE_LEAGUE_KEY, id);
+  } catch (error) {
+    for (const { key, previous } of staged.reverse()) {
+      if (previous === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previous);
+    }
+    await rollbackNamedPlans(id, imported.namedPlans);
+    throw error;
+  }
+  leagueSlots = [...leagueSlots, slot];
+  activeLeagueId = id;
+  setLeagueScope(id);
+  draftState = imported.state;
+  uiPrefs.page = 1;
+  draftSaveStatus = 'saved';
+  if (restoreBoard) restoreBackupBoard(imported);
+  showToast('League backup imported.');
+}
+
+export function importFullPlanBackup(raw: unknown, keepSchedule = false): void {
   const imported = importFullBackup(raw, configMeta);
-  draftState = reconcileBuiltInOwnership(imported.state);
+  const next = reconcileBuiltInOwnership(imported.state);
+  draftState = keepSchedule ? { ...next, schedule: draftState.schedule } : next;
   uiPrefs.page = 1;
   persistState();
+  restoreBackupBoard(imported);
+  showToast('Backup imported.');
+}
+
+function restoreBackupBoard(imported: ReturnType<typeof importFullBackup>): void {
   if (imported.savedViews) {
     savedViews = imported.savedViews;
     persistSavedViews(savedViews);
@@ -1502,7 +1594,6 @@ export function importFullPlanBackup(raw: unknown): void {
     layoutState = imported.layout;
     saveLayoutToStorage(layoutState);
   }
-  showToast('Backup imported.');
 }
 
 export function exportRosterAsCsv(): string {
@@ -1553,6 +1644,13 @@ export const store = {
     return assetBaseUrl;
   },
   get leagueSlots() { return leagueSlots; },
+  leagueOptionName(id: string) {
+    const slot = leagueSlots.find(s => s.id === id);
+    if (!slot) return defaultPack.name;
+    const sameName = leagueSlots.filter(s => s.pack.name === slot.pack.name);
+    const number = sameName.indexOf(slot) + (slot.pack.name === defaultPack.name ? 2 : 1);
+    return number > 1 ? slot.pack.name + ' (copy ' + number + ')' : slot.pack.name;
+  },
   get activeLeagueId() { return activeLeagueId; },
   get defaultLeague() { return defaultPack; },
   get currentLeague() { return activePack ?? defaultPack; },
@@ -1786,6 +1884,8 @@ export const store = {
   listSavedPlanNames,
   exportFullPlanBackup,
   importFullPlanBackup,
+  reviewPortableBackup,
+  restorePortableBackup,
   exportRosterAsCsv,
   openWikiDialog,
   showToast,

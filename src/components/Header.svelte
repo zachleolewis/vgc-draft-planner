@@ -1,7 +1,6 @@
 <script lang="ts">
   import SpriteIcon from './SpriteIcon.svelte';
   import CoachRoster from './CoachRoster.svelte';
-  import CoachPickOdds from './CoachPickOdds.svelte';
   import type { Snippet } from 'svelte';
   import EvidenceControls from './EvidenceControls.svelte';
   import { store } from '../lib/state.svelte.ts';
@@ -17,16 +16,7 @@
   } = $props();
 
   let nowMs = $state(Date.now());
-  let openForecasts = $state<Record<string, boolean>>({});
   let scoutingGrid: HTMLDivElement | undefined = $state();
-
-  let lastLeagueId = store.activeLeagueId;
-  $effect(() => {
-    const id = store.activeLeagueId;
-    if (id === lastLeagueId) return;
-    lastLeagueId = id;
-    openForecasts = {};
-  });
 
   function jumpToOnClock() {
     const card = scoutingGrid?.querySelector<HTMLElement>('.on-clock');
@@ -149,7 +139,7 @@
         }}>
         <option value="">{store.defaultLeague.name.replace('Regulation ', '')}</option>
         {#each store.leagueSlots as slot (slot.id)}
-          <option value={slot.id}>{slot.pack.name}{store.leagueSlots.some(other => other.id !== slot.id && other.pack.name === slot.pack.name) ? ' (' + slot.pack.pointCap + ' pts)' : ''}</option>
+          <option value={slot.id}>{store.leagueOptionName(slot.id)}</option>
         {/each}
       </select>
     </label>
@@ -318,12 +308,6 @@
             <CoachRoster ids={card.ids} />
             <button type="button" class="btn small" aria-label={'Edit roster for ' + card.coach.name}
               onclick={() => onEditCoach(card.coach.id)}>Edit roster</button>
-          </details>
-        {/if}
-        {#if card.next}
-          <details class="scout-detail scout-odds" bind:open={openForecasts[card.coach.id]}>
-            <summary aria-label={'Next pick outlook for ' + card.coach.name}>Next pick odds</summary>
-            {#if openForecasts[card.coach.id]}<CoachPickOdds coachId={card.coach.id} />{/if}
           </details>
         {/if}
       </article>

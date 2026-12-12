@@ -15,6 +15,7 @@ export interface Replacement {
   before: string;
   after: string;
   detail: string;
+  additive?: boolean;
 }
 export function describeDraft(s: DraftState): string {
   const quantity = (n: number, singular: string, plural = singular + 's') => n + ' ' + (n === 1 ? singular : plural);

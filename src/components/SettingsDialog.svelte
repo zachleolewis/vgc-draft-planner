@@ -3,6 +3,7 @@
   import { tick } from 'svelte';
   import { readPlan } from '../lib/planStorage.ts';
   import { defaultState, exportFullBackup } from '../lib/migrate.ts';
+  import { isLeagueBackup } from '../lib/leagueBackup.ts';
   import {
     describeDraft,
     readCheckpoint,
@@ -38,7 +39,7 @@
   let scrollArea: HTMLDivElement | undefined = $state();
   let section: Section = $state('roles');
   type Pending = Replacement & {
-    kind: 'load' | 'import' | 'reset' | 'overwrite' | 'recover';
+    kind: 'load' | 'import' | 'portable' | 'reset' | 'overwrite' | 'recover';
     raw?: unknown;
     name?: string;
     baseline: string;
@@ -46,6 +47,14 @@
   };
   let pending = $state.raw<Pending | null>(null);
   let busy = $state(false);
+  let exportingBackup = $state(false);
+  let restoreBoard = $state(false);
+  async function downloadLeagueBackup() {
+    exportingBackup = true;
+    try { await store.exportFullPlanBackup(); }
+    catch (error) { showError(error); }
+    finally { exportingBackup = false; }
+  }
   let recoveryNotice = $state('');
   let cp = $state.raw<Checkpoint | null>(null);
   let requestId = 0;
@@ -60,7 +69,7 @@
   const currentBackup = () =>
     exportFullBackup(store.draftState, store.savedViews, store.layoutState, store.viewPreferences);
   const baseline = () =>
-    JSON.stringify([store.draftState, store.savedViews, store.layoutState, store.viewPreferences]);
+    JSON.stringify([store.activeLeagueId, store.currentLeague, store.draftState, store.savedViews, store.layoutState, store.viewPreferences]);
   function clearReview() {
     ++requestId;
     pending = null;
@@ -74,6 +83,7 @@
   }
   async function stage(r: Omit<Pending, 'baseline'>) {
     recoveryNotice = '';
+    restoreBoard = false;
     pending = { ...r, baseline: baseline() };
     await tick();
     dialogEl?.querySelector<HTMLElement>('.recovery-title')?.focus();
@@ -90,7 +100,26 @@
     return id === requestId && section === 'plans' && store.dialogs.settings;
   }
   async function reviewRaw(kind: 'load' | 'import' | 'recover', raw: unknown, label: string, trigger: string) {
+    if (kind === 'import' && isLeagueBackup(raw)) {
+      const imported = store.reviewPortableBackup(raw);
+      const { pack } = imported.league;
+      const { priced, banned, unpriced } = imported.priceCounts;
+      await stage({
+        kind: 'portable', raw, trigger, title: 'Import ' + pack.name, action: 'Import as separate league',
+        before: store.currentLeague.name + ' stays unchanged.',
+        after: describeDraft(imported.state),
+        detail: `${pack.coachCount} coaches, ${pack.pointCap} points. ${priced} priced, ${banned} banned and ${unpriced} unpriced forms. ${imported.namedPlans.length} saved plans.`,
+        additive: true,
+      });
+      return;
+    }
     const imported = validateRecovery(raw, store.configMeta);
+    const rules = imported.state.liveLeagueRules;
+    if (kind === 'import' && rules &&
+      (rules.pointCap !== store.currentLeague.pointCap || rules.pickCount !== store.currentLeague.pickCount)) {
+      throw new Error('Older backup has no prices, and its budget or roster limit does not match ' +
+        store.currentLeague.name + '. Import and select the matching league file first.');
+    }
     const extras = [
       imported.savedViews ? 'saved Board views' : '',
       imported.viewPreferences || imported.savedViews ? 'view shortcuts' : '',
@@ -110,7 +139,9 @@
       before: describeDraft(store.draftState),
       after: describeDraft(imported.state),
       detail:
-        'Replaces active picks, plans, roles, and notes.' +
+        (kind === 'import'
+          ? 'Older backup: no league name, prices, or eligibility. Import the matching league file and select that league first. Restores into ' + store.currentLeague.name + '.'
+          : 'Replaces active picks, plans, roles, and notes.' + (kind === 'load' ? ' Schedule stays.' : '')) +
         (extras.length
           ? ' Also replaces ' + extras.join(', ') + '.'
           : ' Board views and layout stay.'),
@@ -149,17 +180,21 @@
         );
         if (!(await store.savePlanNamed(p.name!)))
           throw new Error('Save failed; the recovery copy is available.');
+      } else if (p.kind === 'portable') {
+        await store.restorePortableBackup(p.raw, restoreBoard);
       } else {
         writeCheckpoint('Before ' + p.action.toLowerCase(), currentBackup());
         if (p.kind === 'reset') store.resetAll();
-        else store.importFullPlanBackup(p.raw);
+        else store.importFullPlanBackup(p.raw, p.kind === 'load');
       }
       pending = null;
       recoveryNotice = store.draftSaveFailed
         ? 'Autosave failed. Export to keep changes.'
         : p.kind === 'overwrite'
           ? 'Saved plan replaced. Recovery copy available.'
-          : 'Updated. Prior draft in Recovery copy.';
+          : p.kind === 'portable'
+            ? 'League imported separately. Existing drafts kept.'
+            : 'Updated. Prior draft in Recovery copy.';
       await tick();
       document.getElementById('recoveryNotice')?.focus();
     } catch (e) {
@@ -528,7 +563,7 @@
         <h2>Draft plans</h2>
         <p>Manage draft plans.</p>
       </div>
-      {#if pending}<ReplacementReview review={pending} {busy} onCancel={cancelReview} onConfirm={confirmReview} />{/if}
+      {#if pending}<ReplacementReview review={pending} {busy} bind:restoreBoard onCancel={cancelReview} onConfirm={confirmReview} />{/if}
       <p class="help recovery-notice" id="recoveryNotice" tabindex="-1" role="status">{recoveryNotice}</p>
       {#if store.draftSaveFailed}<p class="error" role="alert">Autosave failed. Export before closing.</p>{/if}
       <section class="settings-card">
@@ -564,11 +599,11 @@
 
       <section class="settings-card">
         <h3>Export and backup</h3>
-        <p class="help">CSV: roster. JSON: active draft, Board views, shortcuts, layout. Excludes named plans, catalog, and appearance.</p>
+        <p class="help">Backup: league rules, prices, eligibility, draft, schedule, private notes and saved plans.</p>
         <div class="settings-row">
           <button id="exportBtn" type="button" class="btn small" onclick={() => store.exportRosterAsCsv()}>Export roster CSV</button>
-          <button id="exportJsonBtn" type="button" class="btn small" onclick={() => store.exportFullPlanBackup()}>
-            Export Backup (.json)
+          <button id="exportJsonBtn" type="button" class="btn small" disabled={exportingBackup || busy} onclick={downloadLeagueBackup}>
+            {exportingBackup ? 'Preparing backup' : 'Export Backup (.json)'}
           </button>
           <div class="field settings-field settings-file">
             <label for="backupImport">Import Backup (.json)</label>

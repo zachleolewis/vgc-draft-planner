@@ -1400,7 +1400,6 @@ summary {
 }
 .scout-detail { margin-top: .3rem; border-top: 1px solid var(--line); }
 .scout-detail summary { padding-block: .38rem .1rem; color: var(--accent2); cursor: pointer; font-size: var(--fs-sm); }
-.scout-odds summary { color: var(--muted); }
 .scout-jump { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 @container scout (max-width: 42rem) {
   .scouting-grid {

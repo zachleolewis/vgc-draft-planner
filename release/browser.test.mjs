@@ -118,10 +118,26 @@ try {
     const importedId = await chooser.inputValue();
     assert.ok(importedId);
     await page.evaluate(() => { window.state = { ...window.state, planRoster: ['Garchomp'] }; });
+    async function checkBackup(leagueName, roster) {
+      await page.getByRole('button', { name: 'Settings', exact: true }).click();
+      await page.getByRole('tab', { name: 'Plans', exact: true }).click();
+      const downloading = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Export Backup (.json)', exact: true }).click();
+      const file = await downloading;
+      const backup = JSON.parse(await fs.readFile(await file.path(), 'utf8'));
+      const date = new Intl.DateTimeFormat('sv-SE').format(new Date(backup.exportedAt));
+      assert.equal(file.suggestedFilename(), `${leagueName}-Backup-${date}.json`);
+      assert.equal(backup.backupVersion, 3);
+      assert.deepEqual(backup.state.planRoster, roster);
+      assert.equal(backup.league.pack.entries.length, 374);
+      await page.getByRole('button', { name: 'Done', exact: true }).click();
+    }
+    if (!process.env.WAVE_LEAGUE_FILE) await checkBackup('Eight-coach-fixture', ['Garchomp']);
     await page.getByRole('tab', { name: 'Compare', exact: true }).click();
     await chooser.selectOption('');
     assert.equal(await page.evaluate(() => window.POINT_CAP), 115);
     assert.deepEqual(await page.evaluate(() => window.state.planRoster), ['Heatran']);
+    await checkBackup('CTCL-Regulation-M-D', ['Heatran']);
     await chooser.selectOption(importedId);
     assert.equal(await page.evaluate(() => window.POINT_CAP), 100);
     assert.deepEqual(await page.evaluate(() => window.state.planRoster), ['Garchomp']);
@@ -827,6 +843,8 @@ try {
     assert.match(await active.innerText(), /Coach 8 With A Longer Name.*On the clock/s);
     assert.match(await page.locator('#currentPick').innerText(), /Round 2.*Pick 9 of 80/);
     assert.equal(await grid.locator('details[open]').count(), 0);
+    assert.equal(await grid.getByText('Next pick odds', {exact:true}).count(), 0);
+    assert.equal(await grid.getByLabel(/Next pick outlook/).count(), 0);
     if (width <= 390) {
       assert.ok(await grid.evaluate((el) => el.scrollWidth > el.clientWidth));
       await page.getByRole('button', { name: 'Find Coach 8 With A Longer Name' }).click();
@@ -976,7 +994,128 @@ try {
     await page.close();
   }
 
-  console.log('Pages passed under ' + base + ' at desktop and mobile widths; persisted watch verified.');
+  for (const width of [1440, 320]) {
+    const source = await browser.newPage({ viewport: { width, height: 900 } });
+    const target = await browser.newPage({ viewport: { width, height: 900 } });
+    const openSettings = page => page.getByRole('button', {name:'Settings',exact:true}).click();
+    const plansTab = page => page.getByRole('tab', {name:'Plans',exact:true}).click();
+    const closeSettings = page => page.getByRole('button', {name:'Done',exact:true}).click();
+    const uploadJson = (input, json) => input.setInputFiles({
+      name:'yellow-backup.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(json)),
+    });
+    const exportBackup = async page => {
+      const download = page.waitForEvent('download');
+      await page.getByRole('button',{name:'Export Backup (.json)',exact:true}).click();
+      return JSON.parse(await fs.readFile(await (await download).path(), 'utf8'));
+    };
+    const pack = { schemaVersion:1, name:'Yellow Portable Test', regulation:'M-D', coachCount:16,
+      pointCap:110, minPickCount:10, pickCount:12, freeAgentLimit:1, tradeLimitPerPartner:0,
+      draftNotes:'Yellow rules', entries:[
+        {formId:'Garchomp',status:'priced',points:23},{formId:'Heatran',status:'priced',points:29},
+        {formId:'Gengar',status:'banned',points:null},
+      ] };
+    await source.goto(origin + base);
+    await source.waitForFunction(() => window.DATA_BY_ID?.has('Heatran'));
+    await openSettings(source);
+    await source.getByRole('tab',{name:'Leagues',exact:true}).click();
+    await uploadJson(source.getByLabel('Import league JSON'), pack);
+    await source.getByRole('button',{name:'Save and switch'}).click();
+    await source.evaluate(() => {
+      const coaches = Array.from({length:16}, (_, i) => ({id:'yellow-' + i,name:'Coach ' + i}));
+      window.state = {...window.defaultState(), mode:'live', coaches, userIndex:0, notes:'Private prep',
+        picks:[{round:1,coachId:coaches[0].id,pokemonId:'Garchomp',species:'Garchomp',cost:23}],
+        planRoster:['Heatran'], watchlist:['Heatran'], queue:['Heatran'],
+        schedule:[{id:'game-1', week:1, opponentName:'Coach 1', opponentId:coaches[1].id, date:null, startsAt:null, notes:'Scouting', played:false}]};
+    });
+    await plansTab(source);
+    await source.getByLabel('Plan name').fill('Yellow plan');
+    await source.getByRole('button',{name:'Save plan',exact:true}).click();
+    await source.getByRole('button',{name:'Yellow plan',exact:true}).waitFor();
+    const backup = await exportBackup(source);
+    assert.equal(backup.backupVersion,3);
+    assert.equal(backup.league.pack.entries.length,374);
+    assert.deepEqual(backup.namedPlans.map(plan=>plan.name),['Yellow plan']);
+    assert.equal(backup.state.picks[0].cost,23);
+    assert.equal(backup.state.schedule[0].notes,'Scouting');
+
+    await target.goto(origin + base);
+    await target.waitForFunction(() => window.DATA_BY_ID?.has('Heatran'));
+    await target.evaluate(() => { window.state = {...window.defaultState(), notes:'Keep existing league'}; });
+    await openSettings(target);
+    await plansTab(target);
+    const input = target.getByLabel('Import Backup (.json)');
+    const review = target.getByRole('region',{name:'Review replacement'});
+    const legacy = {...backup, backupVersion:2, league:undefined, namedPlans:undefined};
+    await uploadJson(input, legacy);
+    await target.getByRole('status').filter({hasText:'budget or roster limit does not match'}).waitFor();
+    await uploadJson(input, {...legacy, state:{...legacy.state, liveLeagueRules:undefined}});
+    await review.waitFor();
+    assert.match(await review.innerText(),/Older backup: no league name, prices, or eligibility/);
+    await review.getByRole('button',{name:'Cancel',exact:true}).click();
+    const bad = structuredClone(backup);
+    bad.league.pack.entries.push({formId:'DoesNotExist',points:26,status:'priced'});
+    await uploadJson(input,bad);
+    await target.getByRole('status').filter({hasText:'cannot restore every priced form'}).waitFor();
+    assert.equal(await target.evaluate(() => window.state.notes),'Keep existing league');
+    await uploadJson(input,backup);
+    await review.getByRole('heading',{name:'Import Yellow Portable Test'}).waitFor();
+    assert.match(await review.innerText(),/16 coaches, 110 points. 2 priced/);
+    assert.equal(await review.getByRole('checkbox').isChecked(),false);
+    assert.ok(await review.evaluate(el=>el.scrollWidth <= el.clientWidth + 1),'Backup review fits narrow screens');
+    if (width === 1440) {
+      await target.evaluate(() => {
+        const write = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (key.endsWith('vgc-active-league-v1')) {
+            Storage.prototype.setItem = write;
+            throw new Error('Simulated save failure');
+          }
+          return write.call(this, key, value);
+        };
+      });
+      await review.getByRole('button',{name:'Import as separate league',exact:true}).click();
+      await target.getByRole('status').filter({hasText:'Simulated save failure'}).waitFor();
+      assert.equal(await target.getByRole('combobox',{name:'Switch league'}).locator('option').count(),1);
+      assert.equal(await target.evaluate(() => window.state.notes),'Keep existing league');
+      // Retrying the same ID also verifies that no saved plan was left behind.
+      await uploadJson(input,backup);
+    }
+    await review.getByRole('button',{name:'Import as separate league',exact:true}).click();
+    await target.getByRole('status').filter({hasText:'League imported separately'}).waitFor();
+    assert.deepEqual(await target.evaluate(() => [
+      window.POINT_CAP, window.PICK_COUNT, window.DATA_BY_ID.get('Heatran').c,
+      window.DATA_BY_ID.get('Gengar').leagueStatus, window.DATA_BY_ID.get('Pelipper').leagueStatus,
+      window.state.picks[0].cost, window.state.schedule[0].opponentId, window.state.notes,
+      window.state.watchlist, window.state.queue,
+    ]),[110,12,29,'banned','unpriced',23,'yellow-1','Private prep',['Heatran'],['Heatran']]);
+    assert.equal(await target.getByRole('combobox',{name:'Switch league'}).inputValue(),backup.league.id);
+    await target.getByRole('button',{name:'Yellow plan',exact:true}).waitFor();
+    const restored = await exportBackup(target);
+    assert.deepEqual(restored.league,backup.league);
+    assert.deepEqual(restored.state,backup.state);
+
+    await target.getByRole('button',{name:'Yellow plan',exact:true}).click();
+    await target.getByRole('button',{name:'Load plan',exact:true}).click();
+    await review.getByRole('button',{name:'Load this plan',exact:true}).click();
+    await target.getByRole('status').filter({hasText:'Prior draft in Recovery copy'}).waitFor();
+    assert.equal(await target.evaluate(() => window.state.schedule[0].id),'game-1');
+
+    await uploadJson(input,backup);
+    await review.getByRole('button',{name:'Import as separate league',exact:true}).click();
+    await target.getByRole('status').filter({hasText:'League imported separately'}).waitFor();
+    await closeSettings(target);
+    const chooser = target.getByRole('combobox',{name:'Switch league'});
+    assert.notEqual(await chooser.inputValue(),backup.league.id);
+    assert.equal(await chooser.locator('option:checked').innerText(),'Yellow Portable Test (copy 2)');
+    await target.reload();
+    await target.waitForFunction(() => window.DATA_BY_ID?.get('Heatran')?.c === 29);
+    await chooser.selectOption('');
+    assert.equal(await target.evaluate(() => window.state.notes),'Keep existing league');
+    assert.equal(await target.evaluate(() => window.POINT_CAP),115);
+    await target.close();
+    await source.close();
+  }
+  console.log('Pages passed under ' + base + ' at desktop and mobile widths; persisted watch and portable league backups verified.');
 } finally {
   await browser?.close();
   await new Promise((resolve) => server.close(resolve));
