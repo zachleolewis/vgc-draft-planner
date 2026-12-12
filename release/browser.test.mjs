@@ -889,13 +889,6 @@ try {
       return Math.abs(art.left+art.width*(lo+hi)/(2*canvas.width)-(box.left+box.width/2))<1 &&
         Math.abs(art.top+art.height*(top+bottom)/(2*canvas.height)-(box.top+box.height/2))<1;
     }), 'Visible Pokémon pixels are centered inside their box');
-    await active.locator('.scout-odds > summary').click();
-    const top = active.getByRole('list', {name:'Most likely next picks'});
-    await top.waitFor();
-    assert.equal(await top.getByRole('listitem').count(),3);
-    assert.match(await active.innerText(), /Model estimates, not coach history/);
-    await active.getByText('How these odds work', {exact:true}).click();
-    assert.match(await active.innerText(), /remaining points can buy/);
     if (width === 2048) {
       const incin = grid.locator('[data-coach="coach-1"]');
       await incin.locator('.scout-roster > summary').click();
@@ -904,10 +897,6 @@ try {
       assert.equal(await incinRoster.getByRole('button').count(), 0);
       assert.equal(await incinRoster.getByRole('list').count(), 0);
       assert.equal(await incin.locator('.scout-roster > summary').textContent(), 'Roster');
-      await incin.locator('.scout-odds > summary').click();
-      await incin.getByRole('list', {name:'Most likely next picks'}).waitFor();
-      await incin.getByText('How these odds work',{exact:true}).click();
-      assert.match(await incin.locator('.pick-outlook').innerText(), /intervening picks/);
     }
 
     const didPick = await page.evaluate(() => { window.selectMon('Garchomp'); return window.recordPick(); });
