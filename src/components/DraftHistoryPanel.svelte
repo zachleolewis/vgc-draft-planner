@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { legal } from '../../shared/scoring.ts';
   import TransactionsPanel from './TransactionsPanel.svelte';
+  import CoachRosterEditor from './CoachRosterEditor.svelte';
   import CoachRoster from './CoachRoster.svelte';
   import { exportJson } from '../lib/export.ts';
   import { store } from '../lib/state.svelte.ts';
@@ -42,7 +43,6 @@
 </script>
 
 <h3 id="draft-history-heading" tabindex="-1">Pick history</h3>
-{#if picks.length}
   <div class="log-controls">
     <label for="history-coach">Coach</label> <select id="history-coach" value={coach} onchange={(event) => { selectedCoach = event.currentTarget.value; open = null; }}>
       <option value="">All coaches</option>
@@ -50,12 +50,13 @@
         <option value={team.id}>{team.name}{store.draftState.coaches.filter(other => other.name === team.name).length > 1 ? ' (seat ' + (index + 1) + ')' : ''}</option>
       {/each}
     </select>
-    <button type="button" class="btn small" onclick={() => exportJson(picks, 'CTCL_M-D_Draft_Log.json')}>Export draft history</button>
+    <button type="button" class="btn small" disabled={!picks.length} onclick={() => exportJson(picks, 'CTCL_M-D_Draft_Log.json')}>Export draft history</button>
   </div>
   {#if coach}
     <section aria-label={'Current roster for ' + coachName(coach)}>
       <h4>{coachName(coach)}'s roster</h4>
       <CoachRoster ids={store.rosters[coach] ?? []} />
+      {#key coach}<CoachRosterEditor coachId={coach} />{/key}
     </section>
   {/if}
   {#if store.draftState.completedAt}
@@ -64,6 +65,7 @@
       {#key coach}<TransactionsPanel initialCoach={coach} />{/key}
     </details>
   {/if}
+{#if picks.length}
   <ol class="pick-history" reversed aria-label="Recorded draft turns">
     {#each visible as entry (entry.pick)}
       <li value={entry.pick}>
@@ -109,12 +111,14 @@
 {#if transactions.length}
   <section aria-label="Roster transaction history">
     <h3>Roster transactions</h3>
-    <p class="muted">Post-draft moves. Picks stay unchanged.</p>
+    <p class="muted">Roster edits and league moves. Picks stay unchanged.</p>
     <ol class="pick-history" reversed>
       {#each transactions as tx, index (`${tx.at}-${index}`)}
         <li>
-          {#if tx.type === 'free-agent'}Free agent: {coachName(tx.coachId ?? store.userCoach?.id ?? '')} dropped {name(tx.drop)}; added {name(tx.add)}.
-          {:else}Trade: {coachName(tx.userId)} sent {name(tx.give)} to {coachName(tx.partnerId)} for {name(tx.get)}.{/if}
+          <span>{#if tx.type === 'free-agent'}Free agent: {coachName(tx.coachId ?? store.userCoach?.id ?? '')} dropped {name(tx.drop)}; added {name(tx.add)}.
+          {:else if tx.type === 'trade'}Trade: {coachName(tx.userId)} sent {name(tx.give)} to {coachName(tx.partnerId)} for {name(tx.get)}.
+          {:else if tx.type === 'roster-add'}Roster edit: {coachName(tx.coachId)} added {name(tx.pokemonId)}{tx.pickPosition ? ' (pick #' + tx.pickPosition + ')' : ''}.
+          {:else}Roster edit: {coachName(tx.coachId)} removed {name(tx.pokemonId)}.{/if}</span>
           <time datetime={tx.at}>{tx.at.slice(0, 10)}</time>
         </li>
       {/each}

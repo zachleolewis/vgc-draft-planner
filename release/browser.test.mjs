@@ -583,6 +583,61 @@ try {
   }
 
   for (const width of [1440, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    page.on('pageerror', error => { throw error; });
+    await page.goto(origin + base);
+    await page.waitForFunction(() => window.DATA_BY_ID?.has('Arcanine'));
+    await page.evaluate(() => {
+      const coaches = Array.from({length:16}, (_,i) => ({id:'makeup-'+i,name:'Make-up Coach '+(i+1)}));
+      const row = window.DATA_BY_ID.get('Heatran');
+      window.state = {...window.defaultState(),mode:'live',coaches,userIndex:0,completedAt:new Date().toISOString(),
+        liveLeagueRules:{pointCap:110,pickCount:16,freeAgentLimit:0,tradeLimitPerPartner:0},
+        battleSix:['Heatran'],passedTurns:Array.from({length:255},(_,i)=>i+2),
+        picks:[{pokemonId:row.id,species:row.s,cost:row.c,coachId:coaches[0].id,round:1}]};
+    });
+    const card = page.getByRole('article',{name:'Make-up Coach 1',exact:true});
+    await card.getByLabel('Roster for Make-up Coach 1',{exact:true}).click();
+    await card.getByRole('button',{name:'Edit roster for Make-up Coach 1',exact:true}).click();
+    const editor = page.getByRole('form',{name:'Edit current roster'});
+    await editor.getByLabel('Find Pokémon').fill('Arcanine');
+    await editor.getByLabel('Pokémon to add').selectOption('Arcanine');
+    await editor.getByLabel('Pick number (optional)').fill('267');
+    const overflow = await editor.evaluate(form => form.scrollWidth > form.clientWidth + 2);
+    assert.equal(overflow,false,'Roster editor fits the viewport');
+    await editor.getByRole('button',{name:'Add to roster'}).click();
+    await page.getByText('Roster edit: Make-up Coach 1 added Arcanine (pick #267).',{exact:true}).waitFor();
+    await editor.getByLabel('Find Pokémon').fill('Latios');
+    await editor.getByLabel('Pokémon to add').selectOption('Latios');
+    await editor.getByRole('button',{name:'Add to roster'}).click();
+    await editor.getByLabel('Roster action').selectOption('remove');
+    await editor.getByLabel('Pokémon to remove').selectOption('Heatran');
+    await editor.getByRole('button',{name:'Remove from roster'}).click();
+    assert.deepEqual(await page.evaluate(() => [
+      window.getRosters()['makeup-0'],window.state.picks.map(p=>p.pokemonId),window.state.passedTurns.length,
+      window.state.battleSix,window.state.transactions.map(t=>[t.type,t.pickPosition??null])
+    ]), [['Arcanine','Latios'],['Heatran'],255,[],[['roster-add',267],['roster-add',null],['roster-remove',null]]]);
+    await page.reload();
+    await page.waitForFunction(() => window.getRosters?.()['makeup-0']?.join(',') === 'Arcanine,Latios');
+
+    // An empty coach's card also opens the editor before the first turn.
+    await page.evaluate(() => {
+      window.state = {...window.state,picks:[],passedTurns:[],transactions:[],completedAt:null};
+    });
+    const emptyCard = page.getByRole('article',{name:'Make-up Coach 2',exact:true});
+    await emptyCard.getByLabel('Roster for Make-up Coach 2',{exact:true}).click();
+    await emptyCard.getByRole('button',{name:'Edit roster for Make-up Coach 2',exact:true}).click();
+    await editor.getByLabel('Find Pokémon').fill('Arcanine');
+    await editor.getByLabel('Pokémon to add').selectOption('Arcanine');
+    await editor.getByRole('button',{name:'Add to roster'}).click();
+    await page.getByRole('button',{name:'Live',exact:true}).click();
+    await page.getByRole('button',{name:'Pass turn',exact:true}).click();
+    assert.deepEqual(await page.evaluate(() => window.state.passedTurns),[1]);
+    await page.getByRole('button',{name:'Undo pass',exact:true}).click();
+    assert.deepEqual(await page.evaluate(() => [window.getRosters()['makeup-1'],window.state.passedTurns]),[['Arcanine'],[]]);
+    await page.close();
+  }
+
+  for (const width of [1440, 320]) {
     const page = await browser.newPage({ viewport: { width, height: 940 } });
     await page.goto(origin + base);
     await page.waitForFunction(() => window.DATA_BY_ID?.has('Arcanine-Hisui'));

@@ -378,7 +378,12 @@ export interface LiveLeagueRules extends FormOwnership {
   tradeLimitPerPartner: number;
 }
 
+export type ManualRosterEdit =
+  | { type: 'roster-add'; coachId: string; pokemonId: string; species: string; cost: number; pickPosition?: number; afterTurn?: number; at: string }
+  | { type: 'roster-remove'; coachId: string; pokemonId: string; afterTurn?: number; at: string };
+
 export type TransactionRecord =
+  | ManualRosterEdit
   | {
       type: 'free-agent';
       /** Legacy moves without a coach ID belong to the draft owner. */

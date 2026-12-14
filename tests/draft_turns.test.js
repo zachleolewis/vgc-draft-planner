@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { snakeOrder, normalizePasses, recordedTurns } = require('../src/lib/draftTurns.ts');
 const { migrateState, defaultState, exportFullBackup, importFullBackup } = require('../src/lib/migrate.ts');
-const { replayOwnership } = require('../src/lib/rosterLedger.ts');
+const { replayOwnership, pinnedRules, previewManualRosterEdit } = require('../src/lib/rosterLedger.ts');
 
 const coaches = Array.from({length:16}, (_,index) => ({id:'seat-' + (index + 1), name:'Coach ' + (index + 1)}));
 const pick = { round:1, coachId:'seat-1', pokemonId:'Heatran', species:'Heatran', cost:18 };
@@ -30,6 +30,61 @@ test('legacy backups keep their picks; new backups round-trip passes without ros
   assert.deepEqual(replayOwnership(restored,new Map()),replayOwnership(migrateState(legacy),new Map()));
 });
 
+test('manual roster changes round-trip independently of overrun pick numbers and draft history', () => {
+  const state = migrateState({...defaultState(),mode:'live',coaches,picks:[pick],
+    liveLeagueRules:{...pinnedRules(null),pickCount:16},
+    passedTurns:Array.from({length:255}, (_, i) => i + 2),
+    battleSix:['Heatran'],
+    transactions:[
+      {type:'roster-remove',coachId:'seat-1',pokemonId:'Heatran',afterTurn:256,at:'2026-12-14'},
+      {type:'roster-add',coachId:'seat-1',pokemonId:'Arcanine',species:'Arcanine',cost:12,pickPosition:267,afterTurn:256,at:'2026-12-14'},
+      {type:'roster-add',coachId:'seat-2',pokemonId:'Arcanine-Hisui',species:'Arcanine-Hisui',cost:9,afterTurn:256,at:'2026-12-14'},
+    ]});
+  const restored = importFullBackup(JSON.parse(JSON.stringify(exportFullBackup(state)))).state;
+  const ledger = replayOwnership(restored,new Map());
+  assert.deepEqual(restored.transactions,state.transactions);
+  const additions = restored.transactions.filter(tx => tx.type === 'roster-add');
+  assert.deepEqual(additions.map(tx => tx.pickPosition),[267,undefined]);
+  assert.deepEqual(ledger.rosters['seat-1'],['Arcanine']);
+  assert.deepEqual(ledger.rosters['seat-2'],['Arcanine-Hisui']);
+  assert.equal(ledger.terms.get('Arcanine').cost,12);
+  assert.deepEqual(restored.battleSix,[]);
+  assert.deepEqual(restored.picks,[pick]);
+  assert.equal(restored.passedTurns.length,255);
+});
+
+test('manual edits enforce form claims, price, cap and roster size without a turn requirement', () => {
+  const state = migrateState({...defaultState(),mode:'live',coaches,picks:[pick]});
+  const ledger = replayOwnership(state,new Map());
+  const row = id => /** @type {import('../shared/types.ts').CompactRow} */ ({id,s:id,n:id,c:3,l:1});
+  const rules = pinnedRules(null);
+  /** @type {(candidate: ReturnType<typeof row>, seat?: string, position?: number, overrides?: Partial<typeof rules>) => ReturnType<typeof previewManualRosterEdit>} */
+  const run = (candidate, seat = 'seat-1', position, overrides = {}) =>
+    previewManualRosterEdit(state,ledger,{...rules,...overrides},seat,candidate,candidate.id,'add',position);
+  assert.equal(run(row('Arcanine'), 'seat-1', 300).ok,true);
+  assert.equal(run(row('Arcanine')).ok,true);
+  const reason = result => 'reason' in result ? result.reason : '';
+  assert.match(reason(run(row('Heatran'),'seat-2')),/already on/);
+  assert.match(reason(run(row('Arcanine'),'seat-1',1.5)),/whole pick/);
+  assert.match(reason(run({...row('Arcanine'),leagueStatus:'unpriced'})),/priced/);
+  assert.match(reason(run(row('Arcanine'),'seat-1',undefined,{pointCap:20})),/cap/);
+  assert.match(reason(run(row('Arcanine'),'seat-1',undefined,{pickCount:1})),/already has/);
+  assert.equal(previewManualRosterEdit(state,ledger,rules,'seat-1',undefined,'Heatran','remove').ok,true);
+  assert.equal(previewManualRosterEdit(state,ledger,rules,'seat-2',undefined,'Heatran','remove').ok,false);
+});
+
+test('a roster edit before a later draft pick does not replay over the later pick', () => {
+  const arcanine = {...pick,round:2,pokemonId:'Arcanine',species:'Arcanine',cost:13};
+  const model = migrateState({...defaultState(),mode:'live',coaches,picks:[pick,arcanine],passedTurns:[2,3],
+    transactions:[
+      {type:'roster-add',coachId:'seat-1',pokemonId:'Arcanine',species:'Arcanine',cost:12,afterTurn:1,at:'2026-12-14'},
+      {type:'roster-remove',coachId:'seat-1',pokemonId:'Arcanine',afterTurn:2,at:'2026-12-14'},
+    ]});
+  const ledger = replayOwnership(model,new Map());
+  assert.deepEqual(ledger.rosters['seat-1'],['Heatran','Arcanine']);
+  assert.equal(ledger.terms.get('Arcanine').cost,13);
+});
+
 test('unreachable, duplicate, and out-of-range pass markers cannot fill turns', () => {
   assert.deepEqual(normalizePasses([11,3,2,3,1.5,'4',-1,161],1,160),[2,3]);
   assert.deepEqual(normalizePasses([160],159,160),[160]);
@@ -46,7 +101,7 @@ test('setup names stay at their seats when the selected coach changes', () => {
 });
 
 test('correct an earlier turn and fill a pass without changing the next coach or pick numbers', () => {
-  const { previewPickCorrection, pinnedRules } = require('../src/lib/rosterLedger.ts');
+  const { previewPickCorrection } = require('../src/lib/rosterLedger.ts');
   const order = snakeOrder(16,2);
   const later = {...pick,coachId:'seat-4',pokemonId:'Latios',species:'Latios',cost:16};
   const model = {...defaultState(),mode:'live',coaches,picks:[pick,later],passedTurns:[2,3]};

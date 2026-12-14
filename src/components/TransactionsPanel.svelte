@@ -2,6 +2,7 @@
   import { SvelteDate } from 'svelte/reactivity';
   import { transactionPhase } from '../lib/rosterLedger.ts';
   import { legal } from '../../shared/scoring.ts';
+  import { isLeagueMove } from '../lib/rosterLedger.ts';
   import { store } from '../lib/state.svelte.ts';
 
   let { initialCoach = '' }: { initialCoach?: string } = $props();
@@ -66,9 +67,9 @@
     return `Grace window: ${h}h ${m}m remaining`;
   });
 
-  const reversedTx = $derived(store.draftState.transactions.slice().reverse());
+  const reversedTx = $derived(store.draftState.transactions.filter(isLeagueMove).reverse());
 
-  function formatTxText(tx: (typeof store.draftState.transactions)[number]): string {
+  function formatTxText(tx: (typeof reversedTx)[number]): string {
     if (tx.type === 'free-agent') {
       const dropName = store.dataById.get(tx.drop)?.n || tx.drop;
       const addName = store.dataById.get(tx.add)?.n || tx.add;

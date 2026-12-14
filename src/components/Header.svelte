@@ -175,7 +175,7 @@
       class:hidden={isPreDraft}
       id="undoBtn"
       type="button"
-      disabled={!cursor || store.draftState.transactions.length > 0}
+      disabled={!store.canUndoTurn}
       onclick={() => store.undoPick()}
     >
       {lastTurn?.kind === 'pass' ? 'Undo pass' : lastTurn ? 'Undo pick: ' + (store.dataById.get(lastTurn.pokemonId)?.n ?? lastTurn.pokemonId) : 'Undo pick'}
@@ -302,14 +302,12 @@
             <span>No picks yet</span>
           {/if}
         </div>
-        {#if card.ids.length}
-          <details class="scout-detail scout-roster">
-            <summary aria-label={'Roster for ' + card.coach.name}>Roster</summary>
-            <CoachRoster ids={card.ids} />
-            <button type="button" class="btn small" aria-label={'Edit roster for ' + card.coach.name}
-              onclick={() => onEditCoach(card.coach.id)}>Edit roster</button>
-          </details>
-        {/if}
+        <details class="scout-detail scout-roster">
+          <summary aria-label={'Roster for ' + card.coach.name}>Roster</summary>
+          {#if card.ids.length}<CoachRoster ids={card.ids} />{:else}<p class="muted">No Pokémon yet.</p>{/if}
+          <button type="button" class="btn small" aria-label={'Edit roster for ' + card.coach.name}
+            onclick={() => onEditCoach(card.coach.id)}>Edit roster</button>
+        </details>
       </article>
     {/each}
   </div>

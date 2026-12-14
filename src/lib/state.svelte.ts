@@ -34,7 +34,7 @@ import {
 import { publicRanking } from '../../shared/rankingEvidence.ts';
 import { normalizeTheme, readTheme, writeTheme, readSpriteTheme, writeSpriteTheme, type ThemePreference, type SpriteTheme } from './appearance.ts';
 import { draftClaim, ownershipFields, rosterClaim } from './draftOwnership.ts';
-import { pinnedRules, replayOwnership, previewPickCorrection, previewTransaction, stabilizeTransactions, type Operation } from './rosterLedger.ts';
+import { pinnedRules, replayOwnership, previewPickCorrection, previewManualRosterEdit, isLeagueMove, previewTransaction, stabilizeTransactions, type Operation } from './rosterLedger.ts';
 import { linkedMatchCoach, matchFromInput, reviewMatchBatch, type MatchInput } from './matchSchedule.ts';
 import { editFlowOptions } from './draftFlow.ts';
 import { recordedTurns, setupSeatNames, snakeOrder } from './draftTurns.ts';
@@ -292,6 +292,8 @@ const planClaims = $derived(new Set(draftState.planRoster.map(id => rosterClaim(
 
 const draftOrder = $derived(snakeOrder(draftState.coaches.length, pickCount));
 const turnCursor = $derived(draftState.picks.length + draftState.passedTurns.length);
+const canUndoTurn = $derived(turnCursor > 0 && draftState.transactions.every(tx =>
+  !isLeagueMove(tx) && tx.afterTurn !== undefined && tx.afterTurn < turnCursor));
 const passesBySeat = $derived.by(() => {
   const passes = draftState.coaches.map(() => 0);
   for (const number of draftState.passedTurns) {
@@ -918,11 +920,39 @@ export function recordPick(): boolean {
 export function passTurn(expectedPick: number, expectedCoach: string): boolean {
   const turn = currentTurn;
   const coach = turn ? draftState.coaches[turn.coachIndex] : null;
-  if (!coach || coach.id !== expectedCoach || turnCursor + 1 !== expectedPick || draftState.transactions.length) return false;
+  if (!coach || coach.id !== expectedCoach || turnCursor + 1 !== expectedPick || draftState.transactions.some(isLeagueMove)) return false;
   draftState.passedTurns = [...draftState.passedTurns, expectedPick];
   if (turnCursor === draftOrder.length) draftState.completedAt = new SvelteDate().toISOString();
   persistState();
   showToast(coach.name + ' passed pick #' + expectedPick + '.');
+  return true;
+}
+
+export function previewRosterEdit(coachId: string, action: 'add' | 'remove', id: string, pickPosition?: number) {
+  const row = dataById.get(id);
+  if (action === 'add' && row && mdPending(row))
+    return { ok: false as const, reason: 'M-D addition. CTCL hasn’t priced it yet.' };
+  return previewManualRosterEdit(draftState, ownership, leagueRules, coachId, row, id, action, pickPosition);
+}
+
+export function saveRosterEdit(coachId: string, action: 'add' | 'remove', id: string, pickPosition?: number) {
+  const result = previewRosterEdit(coachId, action, id, pickPosition);
+  if (result.ok === false) { showToast(result.reason, true); return false; }
+  const at = new SvelteDate().toISOString();
+  const row = dataById.get(id);
+  if (action === 'add' && row) {
+    const required = requiredItemFor(row);
+    if (required) draftState.items = { ...draftState.items, [id]: required };
+    draftState.transactions = [...draftState.transactions, {
+      type:'roster-add', coachId, pokemonId:id, species:row.s, cost:row.c!, afterTurn:turnCursor, at,
+      ...(pickPosition !== undefined ? { pickPosition } : {}),
+    }];
+  } else {
+    draftState.transactions = [...draftState.transactions, { type:'roster-remove', coachId, pokemonId:id, afterTurn:turnCursor, at }];
+  }
+  reconcileSix();
+  persistState();
+  showToast((row?.n ?? id) + (action === 'add' ? ' added to roster.' : ' removed from roster.'));
   return true;
 }
 
@@ -967,8 +997,8 @@ export function correctRecordedPick(pick: number, expected: string | null, id: s
 /** Undo the most recent live turn (before transactions begin). */
 export function undoPick(): boolean {
   if (!turnCursor) return false;
-  if (draftState.transactions.length) {
-    showToast('Undo closes once roster moves begin.', true);
+  if (!canUndoTurn) {
+    showToast('This turn predates a roster edit or league move.', true);
     return false;
   }
   if (draftState.passedTurns.at(-1) === turnCursor) {
@@ -1768,6 +1798,9 @@ export const store = {
   get planIds() {
     return planIds;
   },
+  get canUndoTurn() {
+    return canUndoTurn;
+  },
   get turnCursor() {
     return turnCursor;
   },
@@ -1851,6 +1884,8 @@ export const store = {
   rosterSpeciesFor,
   budgetStatusFor,
   previewRosterMove,
+  previewRosterEdit,
+  saveRosterEdit,
   recordFreeAgent,
   recordTrade,
   startLiveDraft,

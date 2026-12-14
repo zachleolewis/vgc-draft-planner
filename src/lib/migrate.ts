@@ -196,7 +196,20 @@ function normalizeTransactions(raw: unknown): TransactionRecord[] {
   const list: TransactionRecord[] = [];
   for (const item of raw) {
     if (!isRecord(item)) continue;
-    if (item.type === 'free-agent' && typeof item.drop === 'string' && typeof item.add === 'string') {
+    const editTurn = typeof item.afterTurn === 'number' && Number.isSafeInteger(item.afterTurn) && item.afterTurn >= 0
+      ? {afterTurn:item.afterTurn} : {};
+    if (item.type === 'roster-add' && typeof item.coachId === 'string' && item.coachId &&
+      typeof item.pokemonId === 'string' && item.pokemonId && typeof item.species === 'string' && item.species &&
+      typeof item.cost === 'number' && Number.isSafeInteger(item.cost) && item.cost > 0) {
+      list.push({type:'roster-add',coachId:item.coachId,pokemonId:item.pokemonId,species:item.species,cost:item.cost,...editTurn,
+        ...(typeof item.pickPosition === 'number' && Number.isSafeInteger(item.pickPosition) && item.pickPosition > 0
+          ? {pickPosition:item.pickPosition} : {}),
+        at:typeof item.at === 'string' ? item.at : new Date().toISOString()});
+    } else if (item.type === 'roster-remove' && typeof item.coachId === 'string' && item.coachId &&
+      typeof item.pokemonId === 'string' && item.pokemonId) {
+      list.push({type:'roster-remove',coachId:item.coachId,pokemonId:item.pokemonId,...editTurn,
+        at:typeof item.at === 'string' ? item.at : new Date().toISOString()});
+    } else if (item.type === 'free-agent' && typeof item.drop === 'string' && typeof item.add === 'string') {
       list.push({
         type: 'free-agent',
         ...(typeof item.coachId === 'string' && item.coachId ? {coachId:item.coachId}:{}),
@@ -263,7 +276,7 @@ function refreshMegaItems(
     ...state.picks.map((p) => p.pokemonId),
     ...state.watchlist,
     ...state.battleSix,
-    ...state.transactions.flatMap((t) => (t.type === 'free-agent' ? [t.add] : [t.get])),
+    ...state.transactions.flatMap(t => t.type === 'free-agent' ? [t.add] : t.type === 'trade' ? [t.get] : t.type === 'roster-add' ? [t.pokemonId] : []),
   ]);
   for (const id of ids) {
     const row = rowsById.get(id) ?? { id, n: id, i: requiredItemsMap?.[id] ?? null };
@@ -358,11 +371,12 @@ export function migrateState(raw: unknown, cfg?: RuntimeConfig | null): DraftSta
   let battleSix = asStringArray(raw.battleSix);
   // Repair only proven departed members of old live lineups; never substitute a new pick.
   if (mode === 'live' && transactions.length && coaches[userIndex]) {
-    const roster = replayOwnership({coaches, userIndex, picks, transactions}, new Map()).rosters[coaches[userIndex].id] ?? [];
+    const roster = replayOwnership({coaches, userIndex, picks, passedTurns, transactions}, new Map()).rosters[coaches[userIndex].id] ?? [];
     const myId = coaches[userIndex].id;
     const departed = new Set(transactions.flatMap(tx => tx.type === 'free-agent'
       ? (tx.coachId ?? myId) === myId ? [tx.drop] : []
-      : tx.userId === myId ? [tx.give] : tx.partnerId === myId ? [tx.get] : []));
+      : tx.type === 'trade' ? tx.userId === myId ? [tx.give] : tx.partnerId === myId ? [tx.get] : []
+      : tx.type === 'roster-remove' && tx.coachId === myId ? [tx.pokemonId] : []));
     battleSix = battleSix.filter(id => !departed.has(id) || roster.includes(id));
   }
   const draftLog = Array.isArray(raw.draftLog)
