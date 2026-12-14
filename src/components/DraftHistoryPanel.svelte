@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { legal } from '../../shared/scoring.ts';
   import TransactionsPanel from './TransactionsPanel.svelte';
+  import PokemonSearch from './PokemonSearch.svelte';
   import CoachRosterEditor from './CoachRosterEditor.svelte';
   import CoachRoster from './CoachRoster.svelte';
   import { exportJson } from '../lib/export.ts';
@@ -19,15 +20,13 @@
   let selectedCoach = $state<string | null>(null);
   const coach = $derived(selectedCoach ?? initialCoach);
   let open = $state<{pick: number; before: string | null; coachId: string} | null>(null);
-  let query = $state('');
   let replacement = $state('');
-  const options = $derived(store.data.filter(row => legal(row) && row.c != null && row.id !== open?.before &&
-    (row.id === replacement || row.n.toLowerCase().includes(query.trim().toLowerCase())))
+  const options = $derived((open ? store.data.filter(row => legal(row) && row.c != null &&
+    row.leagueStatus !== 'unpriced' && row.id !== open?.before) : [])
     .sort((a,b) => a.n.localeCompare(b.n)));
   const preview = $derived(open && replacement ? store.previewCorrection(open.pick, replacement) : null);
   function begin(pick: number, before: string | null, coachId: string) {
-    open = {pick,before,coachId}; query = ''; replacement = '';
-    void tick().then(() => document.getElementById('correctionSearch')?.focus());
+    open = {pick,before,coachId}; replacement = '';
   }
   function close() {
     const id = open?.pick;
@@ -85,16 +84,9 @@
         {#if open?.pick === entry.pick}
           <form class="correction" onsubmit={save}>
             <p class="muted">Only pick #{entry.pick} changes. Later turns stay in place.</p>
-            <label class="field">Find a replacement
-              <input id="correctionSearch" type="search" bind:value={query} />
-            </label>
-            <label class="field">Replacement form
-              <select bind:value={replacement}>
-                <option value="">Choose a priced form</option>
-                {#each options as row (row.id)}<option value={row.id}>{row.n} ({row.c}p)</option>{/each}
-              </select>
-            </label>
-            <p class="muted" aria-live="polite">{#if preview?.ok}{entry.coach}: {preview.before} to {preview.after} / {store.pointCap} points.{:else if preview?.ok === false}{preview.reason}{:else if !options.length}No matching forms.{/if}</p>
+            <PokemonSearch rows={options} label="Replacement form" selectedId={replacement}
+              onpick={id => { replacement = id; }} onedit={() => { replacement = ''; }} />
+            <p class="muted" aria-live="polite">{#if preview?.ok}{entry.coach}: {preview.before} to {preview.after} / {store.pointCap} points.{:else if preview?.ok === false}{preview.reason}{/if}</p>
             <div class="log-controls">
               <button type="submit" class="btn small" disabled={!preview?.ok}>Save correction</button>
               <button type="button" class="btn small" onclick={close}>Cancel</button>
@@ -128,10 +120,9 @@
 
 <style>
   .log-controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-  select, input { max-width: 100%; min-width: 0; }
+  select { max-width: 100%; min-width: 0; }
   .correction { display: grid; gap: .35rem; padding: .5rem; border: 1px solid var(--line2); margin-top: .35rem; }
   .correction p, h4 { margin: .35rem 0; }
-  .correction label { min-width: 0; }
   .manage-moves { padding: .5rem 0; }
   summary { cursor: pointer; }
   .pick-history { padding-left: 1.85rem; }

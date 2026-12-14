@@ -3,15 +3,13 @@
   import { store } from '../lib/state.svelte.ts';
   import { readSpritePalette, typeAccent } from '../lib/spritePalette.ts';
   import { typesOf } from '../../shared/scoring.ts';
+  import PokemonSearch from './PokemonSearch.svelte';
   import SpriteIcon from './SpriteIcon.svelte';
 
-  let query = $state('');
   let selection = $state('');
   let busy = $state(false);
-  const filtered = $derived(store.catalogRows.filter(row =>
-    !query.trim() || [row.n, row.id, row.s].some(value => value?.toLowerCase().includes(query.toLowerCase().trim()))
-  ).slice().sort((a,b) => a.n.localeCompare(b.n)));
-  const chosen = $derived(filtered.find(row => row.id === selection) ?? filtered[0]);
+  const forms = $derived(store.catalogRows.slice().sort((a,b) => a.n.localeCompare(b.n)));
+  const chosen = $derived(forms.find(row => row.id === selection));
   const saved = $derived(store.uiPrefs.spriteTheme);
   const activeName = $derived(store.catalogRows.find(row => row.id === saved?.formId)?.n);
   let request = 0;
@@ -37,14 +35,11 @@
 <div class="sprite-theme">
   <div class="title"><strong>Pokémon palette</strong><span class="muted">Colors from the sprite.</span></div>
   <div class="controls">
-    <label>Find Pokémon <input type="search" bind:value={query} placeholder="e.g. Heatran" /></label>
-    <label>Pokémon form
-      <select value={chosen?.id ?? ''} disabled={!filtered.length || busy}
-        onchange={(event) => { selection = event.currentTarget.value; }}>
-        {#if !filtered.length}<option value="">No matches</option>{/if}
-        {#each filtered as row (row.id)}<option value={row.id}>{row.n}</option>{/each}
-      </select>
-    </label>
+    <div class="palette-picker">
+      <PokemonSearch rows={forms} label="Pokémon form" placeholder="e.g. Heatran" selectedId={selection}
+        onpick={id => { selection = id; }} onedit={() => { selection = ''; }}
+        disabled={busy} focusOnMount={false} showCost={false} />
+    </div>
     {#if chosen}<SpriteIcon row={chosen} compact />{/if}
     <button type="button" class="btn small" disabled={!chosen || busy} onclick={apply}>{busy ? 'Reading colors…' : 'Apply Pokémon theme'}</button>
   </div>
@@ -61,8 +56,7 @@
   .sprite-theme { margin-block-start: .8rem; min-width: 0; }
   .title { display: flex; flex-wrap: wrap; gap: .25rem .55rem; }
   .controls { display: flex; flex-wrap: wrap; align-items: end; gap: .45rem .65rem; margin-block: .45rem; }
-  label { display: grid; flex: 1 1 10rem; min-width: 0; gap: .2rem; }
-  input, select { width: 100%; min-width: 0; box-sizing: border-box; }
+  .palette-picker { flex: 1 1 14rem; min-width: 0; }
   button { max-width: 100%; }
   .swatch { display: inline-block; block-size: .8em; inline-size: .8em; border: 1px solid var(--line2); }
 </style>

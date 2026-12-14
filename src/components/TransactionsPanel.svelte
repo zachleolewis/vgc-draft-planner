@@ -3,6 +3,7 @@
   import { transactionPhase } from '../lib/rosterLedger.ts';
   import { legal } from '../../shared/scoring.ts';
   import { isLeagueMove } from '../lib/rosterLedger.ts';
+  import PokemonSearch from './PokemonSearch.svelte';
   import { store } from '../lib/state.svelte.ts';
 
   let { initialCoach = '' }: { initialCoach?: string } = $props();
@@ -110,13 +111,8 @@
     </select>
   </div>
   <div class="field" style="margin-top:8px">
-    <label for="faAdd">Add</label>
-    <select id="faAdd" bind:value={faAdd}>
-      <option value="">Choose an unclaimed form</option>
-      {#each available as r (r.id)}
-        <option value={r.id}>{r.n} ({r.c} pts)</option>
-      {/each}
-    </select>
+    <PokemonSearch rows={available} label="Add" placeholder="Search unclaimed forms" selectedId={faAdd}
+      onpick={id => { faAdd = id; }} onedit={() => { faAdd = ''; }} focusOnMount={false} />
   </div>
   <p class="help" aria-live="polite">{#if free.ok === true}{coachName(coachId)} drops {store.dataById.get(faDrop)?.n ?? faDrop} for {store.dataById.get(faAdd)?.n ?? faAdd}. Spend: {free.before} → {free.after} / {store.pointCap} points.{:else}{free.reason}{/if}</p>
   <button

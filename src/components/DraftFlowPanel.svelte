@@ -11,7 +11,7 @@
   import RoleFlowCopy from './RoleFlowCopy.svelte';
   import {mayUndo,describeDestination,type Receipt,type Destination} from '../lib/roleFlowCopy.ts';
   import DraftFlowCanvas from './DraftFlowCanvas.svelte';
-  import DraftFlowPickSearch from './DraftFlowPickSearch.svelte';
+  import PokemonSearch from './PokemonSearch.svelte';
   import SpriteIcon from './SpriteIcon.svelte';
   import TypeChip from './TypeChip.svelte';
   import '../styles/draft-flow.css';
@@ -298,7 +298,7 @@
         <div class="df-op-entry">
           <button class="btn small" type="button" aria-expanded={opponentOpen} onclick={()=>opponentOpen=!opponentOpen}>Opponent takes</button>
           {#if opponentOpen}
-            <DraftFlowPickSearch rows={catalog} label="Find an opponent's pick" resultsLabel="Matching claims" compact status={claimStatus} onpick={markTaken} />
+            <PokemonSearch rows={catalog} label="Find an opponent's pick" resultsLabel="Matching claims" compact status={claimStatus} onpick={markTaken} />
           {/if}
         </div>
       {/if}
@@ -364,7 +364,7 @@
               <button class="btn small" type="button" aria-label="+ Filter: add filtered recommendation" aria-expanded={filterEdit!==false} onclick={()=>filterEdit!==false?filterEdit=false:editFilter()}>+ Filter</button>
             </div>
             {#if namedOpen}
-              <DraftFlowPickSearch rows={catalog} label="Find a named choice" status={namedStatus} onpick={addNamed} />
+              <PokemonSearch rows={catalog} label="Find a named choice" status={namedStatus} onpick={addNamed} />
             {/if}
             {#if filterEdit!==false}
               <form class="df-filter-form" bind:this={filterForm} onsubmit={event=>{event.preventDefault();applyFilter();}}>

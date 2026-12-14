@@ -17,7 +17,7 @@
   import { statNames, statMax, statProfile, relative, roleSupport, roleGroups } from '../lib/comparisonProfile.ts';
   import SpriteIcon from './SpriteIcon.svelte';
   import TypeChip from './TypeChip.svelte';
-  import DraftFlowPickSearch from './DraftFlowPickSearch.svelte';
+  import PokemonSearch from './PokemonSearch.svelte';
 
   let { onInspect, onNavigate, viewId = $bindable('stats') }: {
     onInspect?: (id: string) => void;
@@ -204,7 +204,7 @@
       <p class="ui-note">Preview one slot. No picks recorded.</p>
     </div>
     <div class="search-area">
-      <DraftFlowPickSearch rows={store.data} label="Add a candidate" resultsLabel="Candidates to compare"
+      <PokemonSearch rows={store.data} label="Add a candidate" resultsLabel="Candidates to compare"
         placeholder="Type a Pokémon or form…" focusOnMount={false}
         status={r => ({ label: ids.has(r.id) ? 'Already pinned' : rows.length >= 6 ? 'All six slots filled' : undefined,
           disabled: ids.has(r.id) || rows.length >= 6 })} onpick={id => { if (!ids.has(id) && rows.length < 6) store.toggleCompare(id); }} />
