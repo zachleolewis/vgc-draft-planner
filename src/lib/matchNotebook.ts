@@ -102,3 +102,28 @@ export function factsForPrep(games: readonly NotebookGame[]): string[] {
   }
   return [...facts];
 }
+
+export function hpPercent(value: string | undefined): number | null {
+  const raw = value?.trim();
+  if (!raw) return null;
+  const percent = /^~?(\d{1,3}(?:\.\d+)?)%$/.exec(raw);
+  const fraction = /^(\d+)\s*\/\s*(\d+)$/.exec(raw);
+  const ratio = percent ? Number(percent[1]) : fraction ? 100 * Number(fraction[1]) / Number(fraction[2]) : NaN;
+  return Number.isFinite(ratio) && ratio >= 0 && ratio <= 100 ? ratio : null;
+}
+
+export function canMoveMatchEvent(events: readonly MatchEvent[], index: number, direction: -1 | 1): boolean {
+  const event = events[index];
+  const other = events[index + direction];
+  if (!event || !other || event.turn !== other.turn) return false;
+  const changesSlot = (entry: MatchEvent) => entry.kind === 'Switch' || entry.kind === 'KO';
+  return event.slot === null || event.slot !== other.slot || !(changesSlot(event) || changesSlot(other));
+}
+
+export function moveMatchEvent(events: readonly MatchEvent[], index: number, direction: -1 | 1): MatchEvent[] | null {
+  if (!canMoveMatchEvent(events, index, direction)) return null;
+  const target = index + direction;
+  const copy = [...events];
+  [copy[target], copy[index]] = [copy[index], copy[target]];
+  return copy;
+}

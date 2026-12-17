@@ -45,3 +45,26 @@ test('series completion and pick validation enforce best of three and a locked s
   assert.equal(validPicks(['Garchomp', 'Garchomp', 'Raichu', 'Torkoal'], names), false);
   assert.equal(validPicks(['Garchomp', 'Rotom', 'Raichu', 'Torkoal'], names), false);
 });
+
+test('observation order changes only within a turn and respects changes to the same slot', () => {
+  const { canMoveMatchEvent, moveMatchEvent } = require('../src/lib/matchNotebook.ts');
+  /** @type {import('../src/lib/matchNotebook.ts').MatchEvent} */
+  const first = { id:'opponent', actor:'Politoed', slot:0, kind:'Move', turn:1, value:'Perish Song', target:'', detail:'' };
+  const second = { ...first, id:'own', actor:'Garchomp', slot:2, value:'Earthquake' };
+  const nextTurn = { ...first, id:'next-turn', turn:2 };
+  const changed = moveMatchEvent([first, second, nextTurn], 1, -1);
+  assert.ok(changed);
+  assert.deepEqual(changed.map(event => event.id), ['own', 'opponent', 'next-turn']);
+  assert.equal(canMoveMatchEvent([first, nextTurn], 0, 1), false);
+  assert.equal(canMoveMatchEvent([first, { ...second, kind:'Switch', slot:0 }], 0, 1), false);
+  assert.equal(canMoveMatchEvent([first, { ...second, kind:'Switch' }], 0, 1), true);
+});
+
+test('HP bars only render explicit percentages or fractions', () => {
+  const { hpPercent } = require('../src/lib/matchNotebook.ts');
+  assert.equal(hpPercent('~59%'), 59);
+  assert.equal(hpPercent('31 / 124'), 25);
+  assert.equal(hpPercent('31'), null);
+  assert.equal(hpPercent('10/0'), null);
+  assert.equal(hpPercent('150%'), null);
+});

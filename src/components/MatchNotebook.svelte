@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { store } from '../lib/state.svelte.ts';
   import { linkedMatchCoach, matchDateText, scheduledMatchOrder } from '../lib/matchSchedule.ts';
   import { blankNotebook, completeSeries, factsForPrep, notebookKey, readNotebook, validPicks,
@@ -16,6 +17,7 @@
   let storedRaw: string | null = null;
   let readOk = $state(false);
   let previewText = $state('');
+  let contentStart = $state<HTMLElement>();
 
   const schedule = $derived([...store.draftState.schedule].sort(scheduledMatchOrder));
   const fixture = $derived(schedule.find(m => m.id === (selected ?? initialFixtureId)) ?? schedule.find(m => !m.played) ?? schedule[0]);
@@ -26,6 +28,8 @@
   const latest = $derived(notebook.games.at(-1));
   const started = $derived(!!latest && !latest.outcome);
   const complete = $derived(completeSeries(notebook.games));
+  const wins = $derived(notebook.games.filter(game => game.outcome === 'Win').length);
+  const losses = $derived(notebook.games.filter(game => game.outcome === 'Loss').length);
   const facts = $derived(factsForPrep(notebook.games));
 
   function load(key: string) {
@@ -98,21 +102,132 @@
   function start() {
     if (started || complete || !validPicks(notebook.picked, notebook.names)) return;
     const [left, right] = notebook.picked;
-    persist({ ...notebook, games: [...notebook.games, { picked: notebook.picked,
-      leads: ['', '', left, right], turn: 1, events: [], outcome: null }] });
+    if (persist({ ...notebook, games: [...notebook.games, { picked: notebook.picked,
+      leads: ['', '', left, right], turn: 1, events: [], outcome: null }] })) focusContent();
   }
 
   function updateGame(game: NotebookGame) {
-    return started && persist({ ...notebook, games: [...notebook.games.slice(0, -1), game] });
+    const updated = started && persist({ ...notebook, games: [...notebook.games.slice(0, -1), game] });
+    if (updated && game.outcome) focusContent();
+    return updated;
+  }
+
+  function focusContent() {
+    void tick().then(() => contentStart?.focus());
   }
 </script>
 
-<section class="notebook">
-  <header>
-    <h2>Match Notebook</h2>
-    <p>Plan your four, log each game, and review the opponent’s reveals.</p>
+<section class="notebook" class:playing={started} aria-labelledby="notebook-title">
+  <header class="notebook-header">
+    <div>
+      <p class="notebook-mode">{started ? 'Live game' : complete ? 'Series review' : notebook.games.length ? 'Between games' : 'Match prep'}</p>
+      <h2 id="notebook-title">Match Notebook</h2>
+      {#if fixture}<p class="fixture-name">Week {fixture.week} · vs {fixture.opponentName}</p>{/if}
+    </div>
+    {#if fixture && loadedKey === storageId && readOk}
+      <div class="score" aria-label={'Series score, you ' + wins + ', opponent ' + losses}>
+        <span>Best of 3</span>
+        <div><strong>{wins}</strong><span aria-hidden="true">–</span><strong>{losses}</strong></div>
+        <small>You / Opponent</small>
+      </div>
+    {/if}
   </header>
-  <div class="fixture-controls">
+
+  {#if started}
+    <details class="live-fixtures">
+      <summary>Fixture settings <span class="storage-status">{saved ? 'Saved in this browser' : 'Browser-local notebook'}</span></summary>
+      {@render fixtureFields()}
+    </details>
+  {:else}
+    {@render fixtureFields()}
+  {/if}
+
+  {#if error}
+    <div class="notebook-error">
+      <p role="alert">{error}</p>
+      {#if !readOk || error.includes('another tab')}
+        <button type="button" class="btn" onclick={() => load(storageId)}>Reload notebook</button>
+      {/if}
+    </div>
+  {/if}
+
+  {#if fixture && loadedKey === storageId && readOk}
+    {#if !started}<ol class="series" aria-label="Series game progression">
+      {#each [1, 2, 3] as number (number)}
+        {@const game = notebook.games[number - 1]}
+        {@const current = !complete && number === notebook.games.length + (started ? 0 : 1)}
+        <li aria-current={current ? 'step' : undefined} class:current class:finished={!!game?.outcome}>
+          <strong>Game {number}</strong>
+          <span>{game?.outcome ?? (game ? 'In progress' : current ? 'Next game' : complete ? 'Not played' : 'Upcoming')}</span>
+        </li>
+      {/each}
+    </ol>{/if}
+
+    <section class="notebook-content" tabindex="-1" bind:this={contentStart} aria-label={started ? 'Live game' : 'Match preparation and review'}>
+      {#if started && latest}
+        {#key storageId + ':' + notebook.games.length}
+          <MatchTurnLog game={latest} number={notebook.games.length} teamPaste={notebook.teamPaste}
+            opponentOptions={notebook.opponentPreview.length ? notebook.opponentPreview : opponentRoster}
+            onChange={updateGame} />
+        {/key}
+      {:else}
+        {#if complete}<h3 class="review-heading">Series complete</h3>{/if}
+        {#if facts.length}
+          <details class="review-card" open>
+            <summary>Opponent reveals</summary>
+            <ul class="reveals">{#each facts as fact (fact)}<li>{fact}</li>{/each}</ul>
+          </details>
+        {/if}
+        {#if notebook.games.length}
+          <div class="review-tools">
+            <MatchSpeedReview teamPaste={notebook.teamPaste} opponentNames={notebook.opponentPreview.length ? notebook.opponentPreview : opponentRoster} />
+            {#each notebook.games as game, index (index)}
+              <details class="review-card">
+                <summary>Game {index + 1} · {game.events.length} events</summary>
+                <p class="logged-four">Brought {game.picked.join(' / ')}</p>
+                <ol class="history-events">
+                  {#each game.events as entry (entry.id)}
+                    <li><strong>Turn {entry.turn}</strong> · {[entry.actor, entry.kind, entry.value, entry.target, entry.detail].filter(Boolean).join(' · ')}</li>
+                  {/each}
+                </ol>
+              </details>
+            {/each}
+          </div>
+        {/if}
+        {#if !complete}
+          {#key storageId}
+            <form class="preview-card" onsubmit={savePreview}>
+              <div>
+                <h3>Opponent preview</h3>
+                <label>Opponent’s confirmed six
+                  <input bind:value={previewText} maxlength="650" placeholder="Six names, separated by commas" disabled={notebook.games.length > 0} />
+                </label>
+              </div>
+              <button type="submit" class="btn" disabled={notebook.games.length > 0}>Save preview</button>
+            </form>
+            <MatchNotebookPrep teamPaste={notebook.teamPaste} beforeLock={!notebook.games.length}
+              {opponentRoster} opponentPreview={notebook.opponentPreview} observations={facts} picked={notebook.picked}
+              onLock={lockTeam} onChoose={setPicks} />
+          {/key}
+          <div class="start-row">
+            <span>{notebook.names.length ? notebook.picked.length + ' of 4 selected' : 'Import your six to get started.'}</span>
+            <button type="button" class="btn primary" disabled={!validPicks(notebook.picked, notebook.names)} onclick={start}>
+              Start Game {notebook.games.length + 1}
+            </button>
+          </div>
+        {/if}
+      {/if}
+    </section>
+  {:else if !fixture}
+    <div class="notebook-empty">
+      <h3>No fixture selected</h3>
+      <p>Create a fixture in Match Prep to open its notebook. A confirmed start time is optional.</p>
+    </div>
+  {/if}
+</section>
+
+{#snippet fixtureFields()}
+  <div class="fixture-bar">
     {#if schedule.length}
       <label>Fixture
         <select value={fixture?.id} onchange={event => selected = event.currentTarget.value}>
@@ -121,85 +236,71 @@
           {/each}
         </select>
       </label>
+      {#if fixture && loadedKey === storageId && readOk}
+        <label>Week deadline
+          <input type="date" value={notebook.deadline} onchange={event => persist({ ...notebook, deadline: event.currentTarget.value })} />
+        </label>
+      {/if}
     {/if}
     <button type="button" class="btn" onclick={onOpenSchedule}>{schedule.length ? 'Open schedule' : 'Add a fixture'}</button>
-  </div>
-  {#if error}
-    <p role="alert">{error}</p>
-    {#if !readOk || error.includes('another tab')}
-      <button type="button" class="btn" onclick={() => load(storageId)}>Reload notebook</button>
-    {/if}
-  {/if}
-  {#if fixture && loadedKey === storageId && readOk}
-    <div class="fixture-controls metadata">
-      <p>{matchDateText(fixture)}</p>
-      <label>Week deadline
-        <input type="date" value={notebook.deadline} onchange={event => persist({ ...notebook, deadline: event.currentTarget.value })} />
-      </label>
-      <span role="status">{saved ? 'Saved in this browser' : ''}</span>
-    </div>
-    {#if notebook.games.length}
-      <div class="series" aria-label="Series games">
-        {#each notebook.games as game, i (i)}
-          <p><strong>Game {i + 1} · {game.outcome ?? 'In progress'}</strong><br />{game.picked.join(' / ')}</p>
-        {/each}
+    {#if fixture && readOk}
+      <div class="fixture-brief">
+        <span>{matchDateText(fixture)}</span>
+        <span class="storage-status" role="status">{saved ? 'Saved in this browser' : 'Browser-local notebook'}</span>
       </div>
     {/if}
-    {#if started && latest}
-      {#key storageId + ':' + notebook.games.length}
-        <MatchTurnLog game={latest} number={notebook.games.length} teamPaste={notebook.teamPaste}
-          opponentOptions={notebook.opponentPreview.length ? notebook.opponentPreview : opponentRoster}
-          onChange={updateGame} />
-      {/key}
-    {:else}
-      {#if facts.length}
-        <details open><summary>Opponent reveals</summary>
-          <ul>{#each facts as fact (fact)}<li>{fact}</li>{/each}</ul>
-        </details>
-      {/if}
-      {#if notebook.games.length}<MatchSpeedReview teamPaste={notebook.teamPaste} opponentNames={notebook.opponentPreview.length ? notebook.opponentPreview : opponentRoster} />{/if}
-      {#if complete}
-        <h3>Series complete</h3>
-        {#each notebook.games as game, index (index)}
-          <details>
-            <summary>Game {index + 1} · {game.events.length} events</summary>
-            <ol>
-              {#each game.events as entry (entry.id)}
-                <li>T{entry.turn} · {[entry.actor, entry.kind, entry.value, entry.target, entry.detail].filter(Boolean).join(' · ')}</li>
-              {/each}
-            </ol>
-          </details>
-        {/each}
-      {:else}
-        {#key storageId}
-          <form class="fixture-controls" onsubmit={savePreview}>
-            <label>Opponent’s confirmed six
-              <input bind:value={previewText} maxlength="650" placeholder="Six names, separated by commas" disabled={notebook.games.length > 0} />
-            </label>
-            <button type="submit" class="btn" disabled={notebook.games.length > 0}>Save preview</button>
-          </form>
-          <MatchNotebookPrep teamPaste={notebook.teamPaste} beforeLock={!notebook.games.length}
-            {opponentRoster} opponentPreview={notebook.opponentPreview} observations={facts} picked={notebook.picked}
-            onLock={lockTeam} onChoose={setPicks} />
-        {/key}
-        <button type="button" class="btn" disabled={!validPicks(notebook.picked, notebook.names)} onclick={start}>
-          Start Game {notebook.games.length + 1}
-        </button>
-      {/if}
-    {/if}
-  {:else if !fixture}
-    <p>Create a fixture in Match Prep to open its notebook. A confirmed start time is optional.</p>
-  {/if}
-</section>
+  </div>
+{/snippet}
 
 <style>
-  .notebook { margin-inline: auto; max-width: 75rem; padding: var(--sp-3); display: grid; gap: var(--sp-3); }
-  header h2, header p, .metadata p { margin: 0; }
-  header p { margin-top: var(--sp-1); }
-  .fixture-controls, .series { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2); }
-  label { display: grid; gap: .25rem; max-width: 100%; }
-  select, input { min-height: 2.5rem; max-width: 100%; }
-  .series p { margin: 0; padding: var(--sp-2); border: 1px solid var(--line); }
-  details { padding: var(--sp-2); border: 1px solid var(--line); }
+  .notebook { margin-inline: auto; width: min(100%, 83rem); min-width: 0; padding: clamp(.5rem, 1.5vw, 1.2rem); display: grid; gap: .75rem; }
+  .notebook-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-width: 0;
+    background: var(--surface-highlight); border: 1px solid var(--line); border-inline-start: 3px solid var(--sel); padding: clamp(.75rem, 2.5vw, 1.4rem); }
+  .playing .notebook-header { padding: .5rem .72rem; }
+  .playing .notebook-header h2 { font-size: clamp(1.15rem, 2vw, 1.55rem); }
+  .playing .score { padding: .26rem .48rem; }
+  .live-fixtures { border: 1px solid var(--line); background: var(--surface-inset); }
+  .live-fixtures summary { cursor: pointer; padding: .34rem .55rem; }
+  .live-fixtures summary span { margin-inline-start: .4rem; }
+  .live-fixtures .fixture-bar { border: 0; border-top: 1px solid var(--line); }
+  .notebook-header > div { min-width: 0; }
+  .notebook-header h2, .notebook-header p, .review-heading, .preview-card h3 { margin: 0; }
+  .notebook-header h2 { font-size: clamp(1.3rem, 2.5vw, 2.15rem); overflow-wrap: anywhere; }
+  .notebook-mode, .score > span { color: var(--sel); font-size: .8rem; font-weight: 700; }
+  .fixture-name { margin-top: .25rem !important; overflow-wrap: anywhere; }
+  .score { display: grid; text-align: center; flex: none; gap: .15rem; padding: .45rem .65rem; background: var(--surface-inset); border: 1px solid var(--line2); }
+  .score div { display: flex; gap: .45rem; align-items: center; justify-content: center; }
+  .score strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+  .score small { color: var(--muted); }
+  .fixture-bar, .preview-card, .start-row { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; padding: .65rem; min-width: 0; border: 1px solid var(--line); background: var(--surface-inset); }
+  .fixture-bar label:first-child { flex: 1 1 13rem; }
+  .fixture-bar label:nth-child(2) { flex: 1 1 9rem; max-width: 12rem; }
+  label { display: grid; gap: .25rem; min-width: 0; max-width: 100%; }
+  select, input { min-height: 2.5rem; width: 100%; min-width: 0; max-width: 100%; }
+  .fixture-brief { margin-inline-start: auto; display: grid; gap: .2rem; min-width: 0; overflow-wrap: anywhere; }
+  .storage-status { font-size: .82rem; color: var(--muted); }
+  .series { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; }
+  .series li { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: baseline; padding: .55rem .65rem;
+    min-width: 0; border: 1px solid var(--line); background: var(--surface-inset); }
+  .series li.current { border-color: var(--sel); color: var(--sel); background: var(--surface-selected); }
+  .series li.finished { border-color: var(--line2); }
+  .series li span { overflow-wrap: anywhere; font-size: .82rem; }
+  .notebook-content, .review-tools { display: grid; min-width: 0; gap: .65rem; }
+  .notebook-content:focus { outline: none; }
+  .review-tools { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); align-items: start; }
+  .preview-card > div { flex: 1 1 19rem; min-width: 0; }
+  .preview-card h3 { margin-bottom: .35rem; }
+  .review-card, .notebook-error, .notebook-empty { min-width: 0; padding: .65rem; border: 1px solid var(--line); background: var(--surface-inset); }
+  .review-card summary { cursor: pointer; font-weight: 700; }
+  .reveals, .history-events { padding-left: 1.15rem; margin-bottom: .1rem; }
+  .reveals { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; }
+  .history-events li, .reveals li { overflow-wrap: anywhere; }
+  .logged-four { color: var(--muted); }
+  .start-row { align-items: center; justify-content: space-between; }
+  .notebook-error p, .notebook-empty p { margin: .25rem 0; }
   [role=alert] { color: var(--danger, var(--text)); }
+  @media (max-width: 520px) {
+    .fixture-brief { margin-inline-start: 0; flex-basis: 100%; }
+    .series li { display: grid; }
+  }
 </style>

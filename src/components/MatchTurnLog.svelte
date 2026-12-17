@@ -1,9 +1,11 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
   import { store } from '../lib/state.svelte.ts';
-  import { EVENT_KINDS, EVENT_LIMIT, fieldSlots, type MatchEvent, type EventKind,
+  import { EVENT_KINDS, EVENT_LIMIT, fieldSlots, hpPercent, canMoveMatchEvent, moveMatchEvent, type MatchEvent, type EventKind,
     type MatchOutcome, type NotebookGame, type FieldSlots } from '../lib/matchNotebook.ts';
-  import { parseNotebookTeam } from '../lib/matchNotebookPrep.ts';
+  import SpriteIcon from './SpriteIcon.svelte';
+  import { findNotebookSpecies, parseNotebookTeam } from '../lib/matchNotebookPrep.ts';
 
   let { game, number, teamPaste, opponentOptions, onChange }: {
     game: NotebookGame;
@@ -14,12 +16,14 @@
   } = $props();
 
   const slotLabels = ['Opponent left', 'Opponent right', 'Your left', 'Your right'];
+  const targetShortcuts = ['Both opponents', 'Entire field'];
   const outcomes: MatchOutcome[] = ['Win', 'Loss', 'Draw'];
-  let selectedSlot = $state(0);
+  let selectedSlot = $state(2);
   let draft = $state<MatchEvent | null>(null);
   let replaceIndex = $state<number | null>(null);
   let insertIndex = $state<number | null>(null);
   let valueInput = $state<HTMLInputElement>();
+  let entryHeading = $state<HTMLElement>();
   let addingLead = $state<number | null>(null);
   let lead = $state('');
   let leadError = $state('');
@@ -28,11 +32,36 @@
   const active = $derived(fieldSlots(game));
   const lastHP = $derived(active.map(name => name ? game.events.findLast(event => event.kind === 'HP' && event.actor === name)?.value : undefined));
   const ownSets = $derived(parseNotebookTeam(teamPaste).sets);
-  const ownMoves = $derived(ownSets.find(set => set.name === draft?.actor)?.moves ?? []);
+  const selectedName = $derived(active[selectedSlot]);
+  const targetField = $derived((replaceIndex ?? insertIndex) === null ? active : fieldSlots(game, replaceIndex ?? insertIndex ?? 0));
   const moveDex = $derived(Object.values(store.wikiDex?.moves ?? {}));
   const wikiMove = $derived(draft?.kind === 'Move' ? moveDex.find(move => move.n.toLowerCase() === draft?.value.trim().toLowerCase()) : undefined);
-  const seenMoves = $derived(game.events.filter(event => event.kind === 'Move' && event.actor && event.actor === draft?.actor).map(event => event.value));
-  const quickMoves = $derived([...new Set([...ownMoves, ...seenMoves])]);
+  const moveByName = $derived(new Map(moveDex.map(move => [move.n.toLowerCase(), move])));
+  const moveChoices = $derived(movesFor(selectedName));
+  const quickMoves = $derived(movesFor(draft?.actor ?? ''));
+  const bench = $derived(game.picked.filter(name => !active.includes(name)));
+  const logGroups = $derived.by(() => {
+    const groups = new SvelteMap<number, { entry: MatchEvent; index: number; order: number }[]>();
+    game.events.forEach((entry, index) => {
+      const group = groups.get(entry.turn) ?? [];
+      group.push({ entry, index, order: group.length + 1 });
+      groups.set(entry.turn, group);
+    });
+    return [...groups].sort(([a], [b]) => b - a);
+  });
+
+  function movesFor(name: string) {
+    if (!name) return [];
+    const own = ownSets.find(set => set.name === name)?.moves ?? [];
+    const seen = game.events.filter(event => event.kind === 'Move' && event.actor === name).map(event => event.value);
+    return [...new Set([...own, ...seen])];
+  }
+
+  function spriteFor(name: string) {
+    if (!name) return undefined;
+    const species = findNotebookSpecies(name);
+    return store.catalogRows.find(row => row.n === name || row.id === name || species && row.sd === species.id);
+  }
   const suggestions = $derived.by(() => {
     if (!draft) return [];
     if (draft.kind === 'Move') {
@@ -48,7 +77,7 @@
     return [];
   });
 
-  async function edit(kind: EventKind, index?: number, existing?: MatchEvent) {
+  async function edit(kind: EventKind, index?: number, existing?: MatchEvent, value = '') {
     if (game.events.length >= EVENT_LIMIT && !existing) return;
     addingLead = null;
     replaceIndex = existing && index !== undefined ? index : null;
@@ -58,10 +87,11 @@
     const slot = kind === 'Field' || kind === 'Note' ? null : selectedSlot;
     draft = existing ? { ...existing } : {
       id: crypto.randomUUID(), turn: index === undefined ? game.turn : game.events[index].turn,
-      kind, slot, actor: slot === null ? '' : field[slot], value: '', target: '', detail: '',
+      kind, slot, actor: slot === null ? '' : field[slot], value, target: '', detail: '',
     };
     await tick();
-    valueInput?.focus();
+    if (value) entryHeading?.focus({ preventScroll: true });
+    else valueInput?.focus();
   }
 
   function changeKind(kind: EventKind) {
@@ -85,6 +115,20 @@
     if (onChange({ ...game, events: entries })) draft = null;
   }
 
+  function selectSlot(index: number) {
+    selectedSlot = index;
+    addingLead = null;
+  }
+
+  function selectTarget(name: string) {
+    if (draft?.kind === 'Move') draft.target = name;
+  }
+
+  function reorder(index: number, direction: -1 | 1) {
+    const events = moveMatchEvent(game.events, index, direction);
+    if (events) onChange({ ...game, events });
+  }
+
   function undo() {
     if (onChange({ ...game, events: game.events.slice(0, -1) })) draft = null;
   }
@@ -103,131 +147,285 @@
       return;
     }
     leads[addingLead] = name;
-    if (onChange({ ...game, leads })) addingLead = null;
+    if (onChange({ ...game, leads })) {
+      selectedSlot = addingLead;
+      addingLead = null;
+    }
   }
 </script>
 
 <section class="turn-log" aria-label="Live turn notebook">
-  <div class="bar">
-    <h3>Game {number} · Turn {game.turn}</h3>
-    <button type="button" class="btn" disabled={!game.events.length} onclick={undo}>Undo last entry</button>
-    <button type="button" class="btn" disabled={!!draft} onclick={() => onChange({ ...game, turn: game.turn + 1 })}>Next turn</button>
-    <button type="button" class="btn" disabled={!!draft} onclick={() => finishOpen = !finishOpen}>Finish game</button>
-  </div>
-  {#if finishOpen}
-    <div class="bar">
-      <strong>Record result</strong>
-      {#each outcomes as outcome (outcome)}
-        <button type="button" class="btn" onclick={() => onChange({ ...game, outcome })}>{outcome}</button>
-      {/each}
-    </div>
-  {/if}
-  <div class="field" aria-label="Active slots">
-    {#each slotLabels as label, index (label)}
-      <div>
-        <button type="button" class="btn slot" aria-pressed={selectedSlot === index} onclick={() => {
-          selectedSlot = index;
-          if (draft && replaceIndex === null) changeKind(draft.kind);
-        }}><span>{label}</span><strong>{active[index] || 'Unknown'}</strong>{#if lastHP[index]}<small>Last HP · {lastHP[index]}</small>{/if}</button>
-        {#if index < 2}
-          <button type="button" class="btn" onclick={() => { addingLead = index; lead = game.leads[index]; leadError = ''; draft = null; }}>Set {label.toLowerCase()} lead</button>
-        {/if}
-      </div>
-    {/each}
-  </div>
-  {#if addingLead !== null}
-    <form class="bar" onsubmit={setLead}>
-      <label>{slotLabels[addingLead]} lead <input bind:value={lead} list="notebook-opponent-names" maxlength="100" /></label>
-      <datalist id="notebook-opponent-names">
-        {#each opponentOptions as name (name)}<option value={name}></option>{/each}
-      </datalist>
-      {#if leadError}<span role="alert">{leadError}</span>{/if}
-      <button type="submit" class="btn">Save lead</button>
-      <button type="button" class="btn" onclick={() => addingLead = null}>Cancel</button>
-    </form>
-  {/if}
-
-  <div class="bar" aria-label="Log an observation">
-    {#each EVENT_KINDS as kind (kind)}
-      <button type="button" class="btn" disabled={game.events.length >= EVENT_LIMIT && !draft}
-        aria-pressed={draft?.kind === kind}
-        onclick={() => draft ? changeKind(kind) : void edit(kind)}>{kind}</button>
-    {/each}
-  </div>
-  {#if game.events.length >= EVENT_LIMIT}<p>Event limit reached for this game. Existing entries can still be edited.</p>{/if}
-
-  {#if draft}
-    <form class="editor" onsubmit={save}>
-      <div class="bar">
-        <strong>{replaceIndex !== null ? 'Edit' : insertIndex !== null ? 'Insert' : 'Log'} {draft.kind} · Turn {draft.turn}</strong>
-        {#if draft.slot !== null}<span>{slotLabels[draft.slot]} · {draft.actor || 'Unknown'}</span>{/if}
-      </div>
-      <div class="bar">
-        {#if draft.kind !== 'KO'}
-          <label>{draft.kind === 'Move' ? 'Move name' : draft.kind === 'Switch' ? 'Incoming Pokémon' : draft.kind === 'HP' ? 'HP observed' : draft.kind}
-            <input bind:this={valueInput} bind:value={draft.value} list={suggestions.length ? 'notebook-values' : undefined}
-              maxlength={draft.kind === 'Switch' ? 100 : 512} required />
-          </label>
-          {#if suggestions.length}
-            <datalist id="notebook-values">
-              {#each suggestions as option (option)}<option value={option}></option>{/each}
-            </datalist>
-          {/if}
-        {/if}
-        {#if draft.kind === 'Move'}
-          <label>Target(s) <input bind:value={draft.target} list="notebook-targets" maxlength="512" /></label>
-          <datalist id="notebook-targets">
-            {#each slotLabels as label, index (label)}
-              <option value={active[index] ? active[index] + ' (' + label.toLowerCase() + ')' : label}></option>
+  <div class="battle-workspace">
+    <section class="battle-panel" aria-label="Battlefield">
+      <header class="battle-head">
+        <div><p class="eyebrow">Battlefield</p><h3>Game {number} · Turn {game.turn}</h3></div>
+        <div class="inline-actions">
+          <button type="button" class="btn small" disabled={!!draft} onclick={() => finishOpen = !finishOpen} aria-expanded={finishOpen}>Finish game</button>
+          <button type="button" class="btn primary" disabled={!!draft} onclick={() => onChange({ ...game, turn: game.turn + 1 })}>Next turn <span aria-hidden="true">→</span></button>
+        </div>
+      </header>
+      {#if finishOpen}
+        <div class="finish" aria-label="Record result">
+          <strong>Game result</strong>
+          <div class="inline-actions">
+            {#each outcomes as outcome (outcome)}
+              <button type="button" class="btn" onclick={() => onChange({ ...game, outcome })}>{outcome}</button>
             {/each}
-            <option value="Both opponents"></option>
-            <option value="Entire field"></option>
-          </datalist>
-        {/if}
-        <label>Details <input bind:value={draft.detail} maxlength="512" placeholder="Damage, result, or other detail" /></label>
-      </div>
-      {#if draft.kind === 'Move' && quickMoves.length}
-        <div class="bar" aria-label="Known moves">
-          {#each quickMoves as move (move)}
-            <button type="button" class="btn" onclick={() => { if (draft) draft.value = move; }}>{move}</button>
-          {/each}
+          </div>
         </div>
       {/if}
-      {#if wikiMove}<p>{wikiMove.t} · {wikiMove.c}{#if wikiMove.bp} · {wikiMove.bp} BP{/if} · {wikiMove.d}</p>{/if}
-      <div class="bar">
-        <button type="submit" class="btn">Save entry</button>
-        <button type="button" class="btn" onclick={() => draft = null}>Cancel</button>
+
+      <div class="field" aria-label="Active slots">
+        <div class="field-lines" aria-hidden="true"></div>
+        {#each [[0, 1], [2, 3]] as side, sideIndex (sideIndex)}
+          <div class="side" class:own-side={sideIndex === 1}>
+            <span class="side-label">{sideIndex === 0 ? 'Opponent' : 'Your side'}</span>
+            <div class="positions">
+              {#each side as index (index)}
+                {@const row = spriteFor(active[index])}
+                {@const health = hpPercent(lastHP[index])}
+                <div class="position">
+                  <button type="button" class="slot" class:selected={selectedSlot === index}
+                    disabled={!!draft && draft.kind !== 'Move'}
+                    aria-label={slotLabels[index] + ' · ' + (active[index] || 'Unknown')} aria-pressed={selectedSlot === index}
+                    onclick={() => { if (draft?.kind === 'Move' && targetField[index]) selectTarget(targetField[index]); else selectSlot(index); }}>
+                    <span class="slot-name">{active[index] || 'Unknown'}</span>
+                    <span class="slot-position">{index % 2 === 0 ? 'Left' : 'Right'}</span>
+                    <span class="sprite-ring">
+                      {#if row}<SpriteIcon {row} compact />{:else}<span class="empty-sprite" aria-hidden="true">?</span>{/if}
+                    </span>
+                    <span class="health-track" class:uncertain={health === null} aria-hidden="true">
+                      {#if health !== null}<span class:low={health <= 25} class:mid={health > 25 && health <= 50} style:width={health + '%'}></span>{/if}
+                    </span>
+                    <span class="health-label">{lastHP[index] ? 'HP ' + lastHP[index] : 'HP unrecorded'}</span>
+                  </button>
+                  {#if index < 2}
+                    <button type="button" class="lead-link" onclick={() => { addingLead = index; lead = game.leads[index]; leadError = ''; draft = null; }}
+                      aria-label={'Set ' + slotLabels[index].toLowerCase() + ' lead'}>{game.leads[index] ? 'Edit lead' : 'Set lead'}</button>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/each}
       </div>
-    </form>
-  {/if}
 
-  <ol class="timeline" aria-label="Game event timeline">
-    {#each game.events as entry, index (entry.id)}
-      <li>
-        <div><strong>Turn {entry.turn}</strong> · {[entry.actor, entry.kind, entry.value, entry.target, entry.detail].filter(Boolean).join(' · ')}</div>
-        <div class="bar">
-          <button type="button" class="btn" onclick={() => edit(entry.kind, index, entry)}>Edit</button>
-          <button type="button" class="btn" disabled={game.events.length >= EVENT_LIMIT} onclick={() => edit('Note', index)}>Insert before</button>
-          <button type="button" class="btn" onclick={() => remove(index)}>Remove</button>
+      {#if addingLead !== null}
+        <form class="entry lead-entry" onsubmit={setLead}>
+          <label>{slotLabels[addingLead]} lead <input bind:value={lead} list="notebook-opponent-names" maxlength="100" /></label>
+          <datalist id="notebook-opponent-names">
+            {#each opponentOptions as name (name)}<option value={name}></option>{/each}
+          </datalist>
+          {#if leadError}<span role="alert">{leadError}</span>{/if}
+          <div class="inline-actions">
+            <button type="submit" class="btn primary">Save lead</button>
+            <button type="button" class="btn" onclick={() => addingLead = null}>Cancel</button>
+          </div>
+        </form>
+      {/if}
+
+      <div class="commands">
+        <header class="commands-head">
+          <div><p class="eyebrow">Record an action</p><h4>{selectedName || slotLabels[selectedSlot]}</h4></div>
+          {#if bench.length}
+            <div class="bench"><span>Reserves</span>
+              {#each bench as name (name)}
+                {@const row = spriteFor(name)}
+                <span class="bench-mon">{#if row}<SpriteIcon {row} compact />{/if}{name}</span>
+              {/each}
+            </div>
+          {/if}
+        </header>
+        {#if moveChoices.length}
+          <div class="move-grid" aria-label={'Moves for ' + selectedName}>
+            {#each moveChoices as name (name)}
+              {@const move = moveByName.get(name.toLowerCase())}
+              <button type="button" class="move-key" disabled={game.events.length >= EVENT_LIMIT}
+                aria-pressed={draft?.kind === 'Move' && draft.actor === selectedName && draft.value === name}
+                onclick={() => edit('Move', undefined, undefined, name)}>
+                <strong>{name}</strong>
+                {#if move}<span>{move.t} · {move.c}</span>{/if}
+              </button>
+            {/each}
+          </div>
+        {:else}
+          <p class="help">Select a Pokémon, then record its move as it happens.</p>
+        {/if}
+
+        <div class="action-strip" aria-label="Log an observation">
+          {#each EVENT_KINDS as kind (kind)}
+            <button type="button" class="btn small" disabled={game.events.length >= EVENT_LIMIT && !draft}
+              aria-pressed={draft?.kind === kind}
+              onclick={() => draft ? changeKind(kind) : void edit(kind)}>{kind}</button>
+          {/each}
         </div>
-      </li>
-    {/each}
-  </ol>
-</section>
 
+        {#if game.events.length >= EVENT_LIMIT}<p class="help">Event limit reached. Existing entries can still be edited.</p>{/if}
+        {#if draft}
+          <form class="entry" onsubmit={save}>
+            <div class="entry-head">
+              <h4 bind:this={entryHeading} tabindex="-1">{replaceIndex !== null ? 'Edit' : insertIndex !== null ? 'Insert' : 'Log'} {draft.kind}</h4>
+              <span>{draft.actor || (draft.slot === null ? 'Field' : slotLabels[draft.slot])} · Turn {draft.turn}</span>
+            </div>
+            {#if draft.kind !== 'KO'}
+              <label>{draft.kind === 'Move' ? 'Move name' : draft.kind === 'Switch' ? 'Incoming Pokémon' : draft.kind === 'HP' ? 'HP observed' : draft.kind}
+                <input bind:this={valueInput} bind:value={draft.value} list={suggestions.length ? 'notebook-values' : undefined}
+                  maxlength={draft.kind === 'Switch' ? 100 : 512} required />
+              </label>
+              {#if suggestions.length}
+                <datalist id="notebook-values">
+                  {#each suggestions as option (option)}<option value={option}></option>{/each}
+                </datalist>
+              {/if}
+            {/if}
+            {#if draft.kind === 'Move'}
+              {#if !wikiMove && draft.value && suggestions.length}
+                <div class="inline-actions" aria-label="Matching moves">
+                  {#each suggestions.slice(0, 4) as option (option)}
+                    <button type="button" class="btn small" onclick={() => { if (draft) draft.value = option; }}>{option}</button>
+                  {/each}
+                </div>
+              {:else if !draft.value && quickMoves.length}
+                <div class="inline-actions" aria-label="Known moves">
+                  {#each quickMoves as move (move)}
+                    <button type="button" class="btn small" onclick={() => { if (draft) draft.value = move; }}>{move}</button>
+                  {/each}
+                </div>
+              {/if}
+              {#if wikiMove}<p class="move-details">{wikiMove.t} · {wikiMove.c}{#if wikiMove.bp} · {wikiMove.bp} BP{/if}{#if wikiMove.d} · {wikiMove.d}{/if}</p>{/if}
+              <label>Target(s) <input bind:value={draft.target} maxlength="512" placeholder="Optional" /></label>
+              <div class="inline-actions" aria-label="Target choices">
+                {#each [...new Set([...targetField.filter(Boolean), ...targetShortcuts])] as name (name)}
+                  <button type="button" class="btn small" aria-pressed={draft.target === name} onclick={() => selectTarget(name)}>{name}</button>
+                {/each}
+              </div>
+            {/if}
+            <label>Details <input bind:value={draft.detail} maxlength="512" placeholder={draft.kind === 'Move' ? 'Damage, miss, Protect, or other result' : 'Optional'} /></label>
+            <div class="inline-actions">
+              <button type="submit" class="btn primary">Save entry</button>
+              <button type="button" class="btn" onclick={() => draft = null}>Cancel</button>
+            </div>
+          </form>
+        {/if}
+      </div>
+    </section>
+
+    <aside class="log-panel" aria-label="Turn order">
+      <header class="battle-head">
+        <div><p class="eyebrow">Observed events</p><h3>Turn order</h3></div>
+        <button type="button" class="btn small" disabled={!game.events.length || !!draft} onclick={undo}>Undo last entry</button>
+      </header>
+      {#if !game.events.length}<p class="log-empty">Record moves in the order they happen. You can move an entry earlier or later within its turn.</p>{/if}
+      <ol class="timeline" aria-label="Game event timeline">
+        {#each logGroups as [turn, entries] (turn)}
+          {#each entries as { entry, index, order } (entry.id)}
+            <li class:turn-start={order === 1}>
+              {#if order === 1}<p class="turn-divider">Turn {turn}</p>{/if}
+              <div class="event-row">
+                <span class="event-order" aria-hidden="true">{order}</span>
+                <div class="event-text">
+                  <strong>{entry.actor ? entry.actor + ' · ' : ''}{entry.kind}{entry.value ? ' · ' + entry.value : ''}</strong>
+                  {#if entry.target || entry.detail}<p>{[entry.target, entry.detail].filter(Boolean).join(' · ')}</p>{/if}
+                </div>
+              </div>
+              <details class="edit-event">
+                <summary>Edit entry</summary>
+                <div class="inline-actions">
+                  <button type="button" class="btn small" onclick={() => edit(entry.kind, index, entry)}>Edit details</button>
+                  <button type="button" class="btn small" disabled={!canMoveMatchEvent(game.events, index, -1) || !!draft} onclick={() => reorder(index, -1)}>Move earlier</button>
+                  <button type="button" class="btn small" disabled={!canMoveMatchEvent(game.events, index, 1) || !!draft} onclick={() => reorder(index, 1)}>Move later</button>
+                  <button type="button" class="btn small" disabled={game.events.length >= EVENT_LIMIT} onclick={() => edit('Note', index)}>Insert before</button>
+                  <button type="button" class="btn small" onclick={() => remove(index)}>Remove</button>
+                </div>
+              </details>
+            </li>
+          {/each}
+        {/each}
+      </ol>
+    </aside>
+  </div>
+</section>
 <style>
-  .turn-log { display: grid; gap: var(--sp-2); }
-  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
-  h3, p, .timeline { margin: 0; }
-  .field { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); max-width: 48rem; }
-  .field > div { display: grid; gap: .25rem; }
-  .field button { min-width: 0; min-height: 2.75rem; overflow-wrap: anywhere; }
-  .slot { text-align: start; display: grid; align-content: center; gap: .15rem; }
-  .slot[aria-pressed=true], .bar [aria-pressed=true] { border-color: var(--sel); color: var(--sel); }
-  .editor { display: grid; gap: var(--sp-2); border: 1px solid var(--line); padding: var(--sp-2); }
-  .editor label { display: grid; max-width: 100%; }
-  input { min-height: 2.5rem; max-width: 100%; }
-  .timeline { padding-inline-start: var(--sp-4); }
-  .timeline li { border-block-end: 1px solid var(--line); padding-block: var(--sp-2); overflow-wrap: anywhere; }
-  .timeline .bar { margin-block-start: .25rem; }
+  .battle-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, .45fr); gap: 1rem; align-items: start; }
+  .battle-panel, .log-panel { min-width: 0; border: 1px solid var(--line2); background: var(--surface-inset); }
+  .battle-head, .commands-head, .entry-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .65rem; }
+  .battle-head { padding: .75rem .9rem; border-bottom: 1px solid var(--line); background: var(--surface-highlight); }
+  h3, h4, p, .timeline { margin: 0; }
+  .eyebrow { color: var(--muted); font-size: .73rem; letter-spacing: .08em; text-transform: uppercase; }
+  .inline-actions, .action-strip { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+  .finish { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .65rem; padding: .75rem; border-bottom: 1px solid var(--line); }
+  .field { position: relative; isolation: isolate; padding: .8rem; display: grid; gap: .7rem; overflow: hidden;
+    background: linear-gradient(165deg, color-mix(in srgb, var(--accent) 8%, var(--surface-inset)), var(--surface-inset) 55%, color-mix(in srgb, var(--sel) 11%, var(--surface-inset))); }
+  .field-lines { position: absolute; z-index: -1; inset: 45% -8% -20%; transform-origin: center top; transform: perspective(29rem) rotateX(47deg);
+    background: linear-gradient(90deg, transparent calc(50% - 1px), var(--line2) 50%, transparent calc(50% + 1px)),
+      repeating-linear-gradient(0deg, transparent, transparent 2.25rem, var(--line) 2.3rem, transparent 2.35rem);
+    border: 1px solid var(--line2); pointer-events: none; opacity: .7; }
+  .side { display: grid; gap: .24rem; }
+  .side-label { color: var(--muted); font-size: .73rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .own-side .side-label { color: var(--sel); }
+  .positions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .position { min-width: 0; display: grid; gap: .18rem; align-content: start; }
+  .slot { appearance: none; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name position" "sprite sprite" "health health" "hp hp";
+    align-items: center; width: 100%; padding: .48rem .65rem; min-width: 0; gap: .28rem; border: 1px solid var(--line2);
+    background: color-mix(in srgb, var(--surface-highlight) 40%, var(--surface-inset));
+    color: var(--text); cursor: pointer; text-align: start; font: inherit; }
+  .slot:hover:not(:disabled) { background: var(--surface-highlight); }
+  .slot.selected { border-color: var(--sel); background: var(--surface-selected); }
+  .slot:focus-visible, .move-key:focus-visible, .lead-link:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .slot:disabled { cursor: default; }
+  .slot-name { grid-area: name; font-weight: 750; overflow-wrap: anywhere; line-height: 1.14; }
+  .slot-position { grid-area: position; color: var(--muted); font-size: .73rem; }
+  .sprite-ring { grid-area: sprite; justify-self: center; align-self: center; display: grid; place-items: center; height: 4.6rem; width: min(100%, 8rem); position: relative; --scout-icon-size: 4.2rem; }
+  .sprite-ring :global(.mon-sprite) { background: transparent; border-color: transparent; }
+  .sprite-ring::before { content: ''; position: absolute; z-index: 0; inset: auto 3% .1rem; height: 34%; border: 1px solid var(--line2);
+    background: var(--surface-inset); border-radius: 50%; opacity: .75; }
+  .empty-sprite { z-index: 1; color: var(--muted); font-weight: 700; font-size: 1.85rem; }
+  .health-track { grid-area: health; display: block; height: .32rem; background: var(--surface-inset); border: 1px solid var(--line2); }
+  .health-track.uncertain { background: repeating-linear-gradient(135deg, var(--surface-inset), var(--surface-inset) 4px, var(--line) 4px, var(--line) 5px); }
+  .health-track span { display: block; height: 100%; background: var(--sel); }
+  .health-track span.mid { background: var(--warn, #e1aa44); }
+  .health-track span.low { background: var(--danger, #e66060); }
+  .health-label { grid-area: hp; color: var(--muted); font-size: .76rem; overflow-wrap: anywhere; }
+  .lead-link { justify-self: start; min-height: 1.8rem; padding: .15rem .45rem; border: 1px solid transparent; background: transparent; color: var(--text); cursor: pointer; font: inherit; font-size: .78rem; }
+  .lead-link:hover { border-color: var(--line2); }
+  .commands { display: grid; gap: .65rem; padding: .7rem .9rem .9rem; border-top: 1px solid var(--line2); }
+  .commands-head h4 { margin-top: .12rem; font-size: 1.06rem; }
+  .bench { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; font-size: .76rem; color: var(--muted); }
+  .bench-mon { display: inline-flex; align-items: center; gap: .15rem; min-width: 0; overflow-wrap: anywhere; color: var(--text);
+    border: 1px solid var(--line); padding-inline: .25rem; --scout-icon-size: 1.35rem; }
+  .move-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .38rem; }
+  .move-key { display: grid; align-content: center; gap: .08rem; min-height: 2.75rem; padding: .32rem .55rem; min-width: 0; background: var(--surface-highlight);
+    color: var(--text); text-align: start; border: 1px solid var(--line2); cursor: pointer; font: inherit; overflow-wrap: anywhere; }
+  .move-key span { font-size: .74rem; color: var(--muted); }
+  .move-key:hover:not(:disabled), .move-key[aria-pressed=true], .action-strip [aria-pressed=true], .entry button[aria-pressed=true] { border-color: var(--sel); background: var(--surface-selected); }
+  .action-strip .btn, .entry .btn { min-height: 2.35rem; }
+  .entry { min-width: 0; display: grid; gap: .54rem; border: 1px solid var(--line2); border-inline-start: 3px solid var(--sel); padding: .66rem; background: var(--surface-highlight); }
+  .lead-entry { margin: .7rem .9rem; }
+  .entry label { display: grid; gap: .24rem; min-width: 0; }
+  .entry input { width: 100%; min-width: 0; box-sizing: border-box; min-height: 2.45rem; }
+  .entry-head span, .move-details { font-size: .82rem; color: var(--muted); }
+  .log-panel { align-self: start; }
+  .log-empty { color: var(--muted); padding: .85rem; }
+  .timeline { padding: 0 .75rem; list-style: none; max-height: 42rem; overflow: auto; }
+  .timeline li { border-bottom: 1px solid var(--line); padding: .42rem 0; overflow-wrap: anywhere; }
+  .timeline li:last-child { border-bottom: 0; }
+  .timeline .turn-start { padding-top: .55rem; }
+  .turn-divider { font-size: .77rem; font-weight: 700; color: var(--sel); margin-bottom: .38rem; }
+  .event-row { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr); align-items: start; gap: .4rem; }
+  .event-order { display: grid; place-items: center; color: var(--sel); background: var(--surface-highlight); border: 1px solid var(--line2); min-height: 1.6rem; font-size: .8rem; }
+  .event-text strong { font-size: .85rem; line-height: 1.3; }
+  .event-text p { font-size: .8rem; color: var(--muted); }
+  .edit-event { margin-inline-start: 2.15rem; font-size: .78rem; color: var(--muted); }
+  .edit-event summary { cursor: pointer; min-height: 1.65rem; padding: .15rem 0; }
+  @media (max-width: 880px) {
+    .battle-workspace { grid-template-columns: minmax(0, 1fr); }
+    .timeline { max-height: 25rem; }
+  }
+  @media (max-width: 420px) {
+    .battle-head, .commands { padding: .55rem; }
+    .field { padding: .45rem; }
+    .slot { padding-inline: .33rem; }
+    .sprite-ring { height: 3.4rem; --scout-icon-size: 3.1rem; }
+    .inline-actions, .action-strip, .positions { gap: .3rem; }
+  }
 </style>

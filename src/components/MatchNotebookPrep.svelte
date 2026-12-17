@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SpriteIcon from './SpriteIcon.svelte';
   import { store } from '../lib/state.svelte.ts';
   import { defaultThreat, findNotebookSpecies, notebookOptions, parseNotebookTeam, type TargetBuild, type Threat } from '../lib/matchNotebookPrep.ts';
 
@@ -53,6 +54,15 @@
     else if (picked.length < 4) onChoose([...picked, name]);
   }
 
+  const positions = ['Lead 1', 'Lead 2', 'Reserve 1', 'Reserve 2'];
+
+  function swap(index: number, nextIndex: number) {
+    if (nextIndex < 0 || nextIndex >= picked.length) return;
+    const lineup = picked.slice();
+    [lineup[index], lineup[nextIndex]] = [lineup[nextIndex], lineup[index]];
+    onChoose(lineup);
+  }
+
   function lock(event: SubmitEvent) {
     event.preventDefault();
     tried = true;
@@ -77,7 +87,8 @@
 
 <section aria-label="Prepare your bring four" class="notebook-prep">
   {#if beforeLock && (!teamPaste || replacing)}
-    <form onsubmit={lock}>
+    <form class="prep-import" onsubmit={lock}>
+      <h3>{replacing ? 'Update your team' : 'Import your team'}</h3>
       <label for="notebook-team-paste">Your six Champions sets</label>
       <textarea id="notebook-team-paste" rows="9" value={paste} maxlength="12000"
         oninput={event => draft = event.currentTarget.value} placeholder="Paste your six Pokémon sets here"></textarea>
@@ -86,7 +97,7 @@
         <ul class="prep-errors" aria-live="polite">{#each team.errors as message, index (index)}<li>{message}</li>{/each}</ul>
       {/if}
       <div class="prep-choices">
-        <button class="btn" type="submit">Lock six</button>
+        <button class="btn primary" type="submit">Lock six</button>
         {#if replacing}<button class="btn" type="button" onclick={() => { draft = null; tried = false; replacing = false; }}>Cancel</button>{/if}
       </div>
     </form>
@@ -96,16 +107,41 @@
       <h3>Choose your four</h3>
       {#if beforeLock && !replacing}<button class="btn small" type="button" onclick={() => replacing = true}>Replace locked six</button>{/if}
     </div>
-    <p class="help">Select both leads first, then both reserves. Deselect one to change the order.</p>
-    <div class="prep-choices">
+    <p class="help">Choose two leads and two reserves. Use the arrows to reorder without clearing your four.</p>
+    <div class="lineup" aria-label="Your current lineup">
+      {#each positions as position, index (position)}
+        {@const name = picked[index]}
+        {@const row = name ? findRow(name) : undefined}
+        <div class="lineup-slot" class:lead={index < 2} class:filled={!!name}>
+          <span class="lineup-position">{position}</span>
+          <div class="lineup-mon">
+            {#if row}<SpriteIcon {row} compact />{/if}
+            <strong>{name ?? 'Open slot'}</strong>
+          </div>
+          {#if name && picked.length > 1}
+            <div class="lineup-order">
+              <button class="btn small" type="button" disabled={index === 0} aria-label={'Move ' + name + ' earlier'} onclick={() => swap(index, index - 1)}>←</button>
+              <button class="btn small" type="button" disabled={index === picked.length - 1} aria-label={'Move ' + name + ' later'} onclick={() => swap(index, index + 1)}>→</button>
+            </div>
+          {/if}
+        </div>
+      {/each}
+    </div>
+    <div class="team-grid" aria-label="Your locked six">
       {#each lockedTeam.sets as set (set.name)}
         {@const index = picked.indexOf(set.name)}
-        <button class="btn" type="button" aria-pressed={index >= 0} disabled={index < 0 && picked.length === 4}
-          onclick={() => toggle(set.name)}>{set.name}{index >= 0 ? (index < 2 ? ' · Lead ' + (index + 1) : ' · Reserve ' + (index - 1)) : ''}</button>
+        {@const row = findRow(set.name)}
+        <button class="team-choice" type="button" aria-pressed={index >= 0} disabled={index < 0 && picked.length === 4}
+          aria-label={set.name + (index >= 0 ? ' · ' + positions[index] : '')}
+          onclick={() => toggle(set.name)}>
+          {#if row}<SpriteIcon {row} compact />{/if}
+          <span class="mon-copy"><strong>{set.name}</strong><small>{index >= 0 ? positions[index] : (set.item ?? 'No held item')}</small></span>
+          {#if index >= 0}<span class="pick-mark" aria-hidden="true">✓</span>{/if}
+        </button>
       {/each}
     </div>
 
-    <details ontoggle={event => optionsOpen = event.currentTarget.open}>
+    <details class="compare-panel" ontoggle={event => optionsOpen = event.currentTarget.open}>
       <summary>Compare bring-four plans</summary>
       {#if pool.length}
         <p class="help">Select up to four opposing Pokémon for this scenario. Early guesses use the draft roster. Prior-game observations can seed the selection.</p>
@@ -116,7 +152,7 @@
               onclick={() => selectThreat(name)}>{name}</button>
           {/each}
         </div>
-        <details>
+        <details class="scenario-editor">
           <summary>Edit assumed opposing sets</summary>
           <p class="help">Recorded reveals seed the scenario first, then available usage data. Adjust transferred items, copied moves and temporary abilities before comparing. Unlisted abilities use the calculator default. Enter comma-separated moves or an item to try a matchup-specific option.</p>
           <div class="threat-grid">
@@ -134,6 +170,7 @@
           </div>
         </details>
         <p class="help">Plans rank neutral-field pressure, incoming damage and Speed at equal priority. The damage ranges assume hits and use the Champions calc. For entries missing from the bundled Champions data, the calc uses the available species, move or item data. Spreads, how the turns play out and support moves can change the result.</p>
+        <div class="plan-grid">
         {#each plans as plan (plan.names.join('|'))}
           <article class="plan-card">
             <h4>{plan.names.slice(0, 2).join(' + ')}</h4>
@@ -152,6 +189,7 @@
         {:else}
           <p class="help">Select at least one recognized opposing form to compare plans.</p>
         {/each}
+        </div>
       {:else}
         <p class="help">Link the opponent to a drafted roster in Match Prep or enter their preview here before comparing plans.</p>
       {/if}
@@ -160,16 +198,46 @@
 </section>
 
 <style>
-  .notebook-prep, form, fieldset { display: grid; gap: .5rem; min-width: 0; }
-  .prep-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem; }
-  .prep-heading h3 { margin: 0; }
+  .notebook-prep, form, fieldset { display: grid; min-width: 0; gap: .65rem; }
+  .notebook-prep { border: 1px solid var(--line); background: var(--surface-inset); padding: clamp(.65rem, 2vw, 1.25rem); }
+  .prep-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem; }
+  h3, .help { margin: 0; }
   textarea, input, select { width: 100%; min-width: 0; box-sizing: border-box; }
   label { display: block; }
+  textarea { resize: vertical; }
   .prep-choices, .threat-grid { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .4rem; }
-  .prep-choices button[aria-pressed=true] { border-color: var(--sel); color: var(--sel); background: var(--surface-selected); }
+  .prep-choices button[aria-pressed=true], .team-choice[aria-pressed=true] { border-color: var(--sel); color: var(--sel); background: var(--surface-selected); }
   .threat-grid > fieldset { flex: 1 1 15rem; }
   .prep-errors { color: var(--warn, var(--text)); }
-  summary { cursor: pointer; font-weight: 650; padding-block: .4rem; }
-  .plan-card { border: 1px solid var(--line2); margin-block: .5rem; padding: .7rem; overflow-wrap: anywhere; }
-  .plan-card h4, .plan-card p { margin: 0; }
+  .lineup, .team-grid, .plan-grid { display: grid; gap: .5rem; min-width: 0; }
+  .lineup { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .lineup-slot { display: grid; gap: .35rem; align-content: start; min-width: 0; padding: .55rem; border: 1px dashed var(--line2); }
+  .lineup-slot.filled { border-style: solid; background: var(--surface-highlight); }
+  .lineup-slot.lead.filled { border-color: var(--sel); }
+  .lineup-position { font-size: .82rem; font-weight: 700; color: var(--muted); }
+  .lead .lineup-position { color: var(--sel); }
+  .lineup-mon, .lineup-order { display: flex; align-items: center; gap: .35rem; min-width: 0; }
+  .lineup-mon strong, .mon-copy { min-width: 0; overflow-wrap: anywhere; }
+  .lineup-order button { min-height: 2rem; }
+  .team-grid, .plan-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .team-choice { display: flex; gap: .55rem; align-items: center; min-height: 3.5rem; min-width: 0; padding: .5rem;
+    font: inherit; color: var(--text); text-align: left; border: 1px solid var(--line2); background: var(--surface-highlight); cursor: pointer; }
+  .team-choice:disabled { opacity: .68; cursor: default; }
+  .team-choice:hover:not(:disabled) { border-color: var(--sel); }
+  .mon-copy { display: grid; gap: .15rem; }
+  .mon-copy small { color: var(--muted); }
+  .pick-mark { margin-inline-start: auto; }
+  .compare-panel { margin-top: .3rem; padding: .45rem .65rem; border: 1px solid var(--line2); min-width: 0; }
+  .scenario-editor { margin-block: .65rem; border-block: 1px solid var(--line); }
+  summary { cursor: pointer; font-weight: 700; padding-block: .45rem; }
+  .plan-grid { margin-top: .65rem; }
+  .plan-card { display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; border: 1px solid var(--line2); padding: .65rem; overflow-wrap: anywhere; }
+  .plan-card h4, .plan-card p, .plan-card ul { margin: 0; }
+  .plan-card ul { padding-left: 1.2rem; }
+  .plan-card button { margin-top: auto; }
+  @media (max-width: 700px) {
+    .lineup, .team-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .plan-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 390px) { .lineup-mon { flex-wrap: wrap; } .team-choice { gap: .3rem; } }
 </style>

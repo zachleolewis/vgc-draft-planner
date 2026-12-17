@@ -18,7 +18,7 @@ Open the address Vite prints. The default build is deterministic and needs no ne
 
 Open **Settings → Beta → Enable beta mode**, then open **Beta** in the workspace tabs. The setting is off by default and is remembered in this browser. The Match Prep workspace is the source for scheduled fixtures. Notebook records are stored separately in the browser by league and fixture. Turning the beta off hides the workspace and keeps its entries. Site data clearing removes these local records.
 
-Use prep to compare bring-four plans. During a game, record observed actions. Reopen prep between games as league rules allow.
+Use prep to compare bring-four plans. During a game, select one of the four battlefield slots, choose a known move or search for it, then record the target and result. The turn log supports corrections and reordering within the same turn. Reopen prep between games as league rules allow.
 
 ## Daily evidence and deployment
 

@@ -44,17 +44,18 @@
         <select bind:value={first}><option value="own">Your Pokémon</option><option value="opponent">Opponent</option></select>
       </label>
     </div>
-    <div class="speed-factors">
+    <fieldset class="speed-factors">
+      <legend>Speed modifiers</legend>
       {#if own?.item?.endsWith('ite')}<label><input type="checkbox" bind:checked={ownMega} /> Your Pokémon had Mega Evolved</label>{/if}
       <label><input type="checkbox" bind:checked={ownTailwind} /> Your Tailwind</label>
       <label><input type="checkbox" bind:checked={opponentTailwind} /> Opponent Tailwind</label>
       <label><input type="checkbox" bind:checked={opponentScarf} /> Assume opponent Choice Scarf</label>
       <label><input type="checkbox" bind:checked={trickRoom} /> Trick Room</label>
-    </div>
-    <label><input type="checkbox" bind:checked={comparable} /> Both actions had equal priority and no other effects changed their Speed or turn order.</label>
+    </fieldset>
+    <label class="speed-confirm"><input type="checkbox" bind:checked={comparable} /> Both actions had equal priority and no other effects changed their Speed or turn order.</label>
     {#if result}
       <p>Your effective Speed was {result.ownSpeed}. A Speed tie could explain a single observation.</p>
-      <ul>
+      <ul class="speed-results">
         {#each result.variants as entry (entry.label)}
           <li>{result.opponent} · {entry.label}
             {#if entry.first && entry.last}
@@ -72,9 +73,16 @@
 </details>
 
 <style>
-  details { padding: var(--sp-2); border: 1px solid var(--line); }
-  summary { cursor: pointer; }
-  .speed-fields, .speed-factors { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-block: var(--sp-2); }
-  .speed-fields label { display: grid; gap: .25rem; max-width: 100%; }
-  .speed-fields :is(select, input) { max-width: 100%; }
+  details { min-width: 0; padding: .65rem; border: 1px solid var(--line); background: var(--surface-inset); }
+  details[open] { grid-column: 1 / -1; border-color: var(--line2); }
+  summary { cursor: pointer; font-weight: 700; }
+  .speed-fields, .speed-factors, .speed-results { display: grid; gap: .55rem; margin-block: .65rem; min-width: 0; }
+  .speed-fields, .speed-results { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+  .speed-fields label { display: grid; gap: .25rem; max-width: 100%; min-width: 0; }
+  .speed-fields :is(select, input) { max-width: 100%; width: 100%; min-width: 0; min-height: 2.5rem; }
+  .speed-factors { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); border: 1px solid var(--line); padding: .65rem; }
+  .speed-factors label, .speed-confirm { display: flex; gap: .45rem; align-items: flex-start; cursor: pointer; }
+  .speed-confirm { padding: .6rem; background: var(--surface-highlight); }
+  .speed-results { list-style: none; padding: 0; }
+  .speed-results li { padding: .6rem; border-inline-start: 2px solid var(--sel); background: var(--surface-highlight); line-height: 1.5; overflow-wrap: anywhere; }
 </style>
