@@ -165,9 +165,19 @@ try {
       const image = document.querySelector('.set-preview .item-sprite');
       return image?.naturalWidth > 0;
     });
+    const layout = await betaPanel.locator('.set-preview').evaluateAll(cards => ({
+      sprites: cards.map(card => card.querySelector('.set-head .mon-sprite')?.getBoundingClientRect().width),
+      moveWidths: cards.flatMap(card => [...card.querySelectorAll('.set-move')].map(move => move.getBoundingClientRect().width)),
+      moveHeights: cards.flatMap(card => [...card.querySelectorAll('.set-move')].map(move => move.getBoundingClientRect().height)),
+    }));
+    assert.ok(layout.sprites.every(width => width >= 44), 'Set cards use the larger sprite');
+    for (const size of [layout.moveWidths, layout.moveHeights]) {
+      assert.equal(size.length, 24);
+      assert.ok(Math.max(...size) - Math.min(...size) <= 1, 'All 24 move tiles share the same dimensions');
+    }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Lineup setup fits its viewport');
     if (process.env.BETA_LINEUP_SCREENSHOT) {
-      await betaPanel.locator('.preview-card').scrollIntoViewIfNeeded();
+      await firstSet.scrollIntoViewIfNeeded();
       await page.screenshot({path:process.env.BETA_LINEUP_SCREENSHOT + '-' + width + '.png'});
     }
     await betaPanel.getByRole('button', {name:'Lock six',exact:true}).click();

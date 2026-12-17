@@ -288,16 +288,21 @@
   }
   @media (max-width: 390px) { .lineup-mon { flex-wrap: wrap; } .team-choice { gap: .3rem; } }
   .team-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(15rem, calc((100% - 1rem) / 3))), 1fr)); }
-  .team-grid .team-choice, .set-preview { position: relative; display: grid; align-content: start; justify-items: start; gap: .35rem; min-width: 0; padding: .65rem;
+  .team-grid .team-choice, .set-preview { container: notebook-set / inline-size; position: relative; display: grid; align-content: start; justify-items: start; gap: .35rem; min-width: 0; padding: .65rem;
     text-align: start; border: 1px solid var(--line); background: var(--surface-inset); overflow-wrap: anywhere; }
   .team-grid .team-choice:hover:not(:disabled) { border-color: var(--sel); }
   .team-grid .team-choice[aria-pressed="true"] { background: var(--surface-selected); border-color: var(--sel); }
-  .set-head { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+  .set-head { --scout-icon-size: 3rem; display: flex; align-items: center; gap: .65rem; min-width: 0; }
   .set-meta, .set-stats { font-size: .8rem; color: var(--muted); }
-  .set-moves { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .2rem .55rem; padding-top: .3rem; border-top: 1px solid var(--line); font-size: .83rem; }
+  .set-moves { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: var(--sp-1, .3rem); padding-top: .3rem; border-top: 1px solid var(--line); font-size: .83rem; }
   .set-item, .set-move-kind, .set-move-values { display: flex; align-items: center; flex-wrap: wrap; gap: .18rem .35rem; min-width: 0; }
   .set-item :global(.item-sprite) { inline-size: 1.25rem; block-size: 1.25rem; object-fit: contain; }
-  .set-move { display: grid; align-content: start; min-width: 0; gap: .24rem; padding: .35rem; border: 1px solid var(--line); }
+  .set-move { display: grid; align-content: start; grid-template-rows: auto auto 1fr; min-inline-size: 0; min-block-size: 6.75em;
+    gap: .24rem; padding: var(--sp-1, .35rem); border: 1px solid var(--line2); background: var(--surface-highlight); }
+  .set-move-values { align-content: start; }
+  @container notebook-set (max-width: 17rem) {
+    .set-move { min-block-size: 8.5em; }
+  }
   .set-move-kind, .set-move-values { color: var(--muted); font-size: .78rem; }
   .set-move-kind :global(.tag) { font-size: inherit; white-space: nowrap; }
   .team-grid .pick-mark { margin: 0; font-size: .76rem; }
