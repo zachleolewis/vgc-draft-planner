@@ -64,9 +64,9 @@ try {
     const requests = [];
     page.on('request', request => requests.push(request.url()));
     await page.goto(origin + base);
-    const betaTab = page.getByRole('tablist', { name: 'Workspaces' }).getByRole('tab', { name: 'Beta', exact: true });
+    const betaTab = page.getByRole('tablist', { name: 'Workspaces' }).getByRole('tab', { name: 'Live Notes [Beta]', exact: true });
     const betaSetting = page.getByRole('checkbox', { name: 'Enable beta mode' });
-    const betaPanel = page.getByRole('tabpanel', { name: 'Beta', exact: true });
+    const betaPanel = page.getByRole('tabpanel', { name: 'Live Notes [Beta]', exact: true });
     const openBetaSettings = async () => {
       await page.getByRole('button', { name: 'Settings', exact: true }).click();
       await page.getByRole('tablist', { name: 'Settings sections' }).getByRole('tab', { name: 'Beta', exact: true }).click();
@@ -111,11 +111,11 @@ try {
     const schedule = page.getByRole('tabpanel', { name: 'Match Prep', exact: true });
     await prepTab.click();
     await schedule.getByRole('button', { name: 'Week 2, Notebook fixture', exact: true }).click();
-    assert.equal(await schedule.getByRole('button', { name: 'Open in Beta' }).count(), 0);
+    assert.equal(await schedule.getByRole('button', { name: 'Open in Live Notes' }).count(), 0);
     await openBetaSettings();
     await betaSetting.check();
     await done();
-    await schedule.getByRole('button', { name: 'Open in Beta' }).click();
+    await schedule.getByRole('button', { name: 'Open in Live Notes' }).click();
     await betaPanel.getByRole('heading', { name: 'Match Notebook' }).waitFor();
     assert.match(await betaPanel.getByRole('button', { name: /^Fixture/ }).textContent(), /Week 2 · Notebook fixture/);
     assert.equal(await betaPanel.locator('select, datalist').count(), 0);
@@ -145,7 +145,7 @@ try {
     await preview.getByText('6 / 6 selected', {exact:true}).waitFor();
     assert.match(await opponentSlot(2).innerText(), /Pelipper/i);
     const team = [
-      ['Garchomp','Rough Skin','Jolly','Earthquake','Dragon Claw','Rock Slide','Protect'],
+      ['Garchomp @ Choice Scarf','Rough Skin','Jolly','Earthquake','Dragon Claw','Rock Slide','Protect'],
       ['Gengar','Cursed Body','Timid','Shadow Ball','Sludge Bomb','Icy Wind','Protect'],
       ['Arcanine','Intimidate','Adamant','Flare Blitz','Extreme Speed','Will-O-Wisp','Protect'],
       ['Torkoal','Drought','Quiet','Eruption','Heat Wave','Earth Power','Protect'],
@@ -156,6 +156,15 @@ try {
     const firstSet = betaPanel.locator('.set-preview').first();
     assert.match(await firstSet.innerText(), /Garchomp.*Rough Skin.*Jolly.*Earthquake.*Protect/is);
     assert.equal(await betaPanel.locator('.set-preview').count(), 6);
+    const quake = firstSet.locator('.set-move').filter({hasText:'Earthquake'});
+    await quake.getByText('Physical',{exact:true}).waitFor();
+    await quake.getByText('Ground',{exact:false}).waitFor();
+    await quake.getByText('100 BP',{exact:true}).waitFor();
+    await firstSet.locator('.item-sprite').waitFor();
+    await page.waitForFunction(() => {
+      const image = document.querySelector('.set-preview .item-sprite');
+      return image?.naturalWidth > 0;
+    });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Lineup setup fits its viewport');
     if (process.env.BETA_LINEUP_SCREENSHOT) {
       await betaPanel.locator('.preview-card').scrollIntoViewIfNeeded();

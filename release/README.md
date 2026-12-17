@@ -16,7 +16,7 @@ Open the address Vite prints. The default build is deterministic and needs no ne
 
 ## Match Notebook beta
 
-Open **Settings → Beta → Enable beta mode**, then open **Beta** in the workspace tabs. The setting is off by default and is remembered in this browser. The Match Prep workspace is the source for scheduled fixtures. Notebook records are stored separately in the browser by league and fixture. Turning the beta off hides the workspace and keeps its entries. Site data clearing removes these local records.
+Open **Settings → Beta → Enable beta mode**, then open **Live Notes [Beta]** in the workspace tabs. The setting is off by default and is remembered in this browser. The Match Prep workspace is the source for scheduled fixtures. Notebook records are stored separately in the browser by league and fixture. Turning the beta off hides the workspace and keeps its entries. Site data clearing removes these local records.
 
 Paste your six sets to review their cards, then lock the team. For a linked opponent, pick their confirmed six from the roster slots. Use prep to compare bring-four plans. In **Opening**, confirm the actual lead positions and record visible ability, item and field events in the order Champions shows them. Start Turn 1 when ready. During a turn, select a battlefield slot, choose a known move or search for it, then record the target and result. The log supports corrections and reordering within the same turn. Reopen prep between games as league rules allow.
 

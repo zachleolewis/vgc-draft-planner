@@ -701,7 +701,7 @@
             aria-describedby="beta-setting-help" />
           Enable beta mode
         </label>
-        <p id="beta-setting-help" class="help">Shows a Beta workspace tab. Your notebook entries are stored in this browser.</p>
+        <p id="beta-setting-help" class="help">Shows the Live Notes [Beta] workspace tab. Your notebook entries are stored in this browser.</p>
       </section>
     </div>
   </div>

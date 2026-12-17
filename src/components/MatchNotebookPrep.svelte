@@ -1,6 +1,10 @@
 <script lang="ts">
   import ChoiceField from './ChoiceField.svelte';
   import SpriteIcon from './SpriteIcon.svelte';
+  import ItemChip from './ItemChip.svelte';
+  import TypeChip from './TypeChip.svelte';
+  import { normWiki } from '../lib/wiki.ts';
+  import { fmtMoveAcc } from '../lib/learnsetRows.ts';
   import { store } from '../lib/state.svelte.ts';
   import { defaultThreat, findNotebookSpecies, notebookOptions, parseNotebookTeam, type NotebookSet, type TargetBuild, type Threat } from '../lib/matchNotebookPrep.ts';
 
@@ -99,12 +103,28 @@
   {@const row = findRow(set.name)}
   <span class="set-head">
     {#if row}<SpriteIcon {row} compact />{/if}
-    <span class="mon-copy"><strong>{set.name}</strong><small>{set.item ?? 'No held item'}</small></span>
+    <span class="mon-copy"><strong>{set.name}</strong><small class="set-item">
+      {#if set.item}<ItemChip item={set.item} imageOnly /><span>{set.item}</span>{:else}No held item{/if}
+    </small></span>
   </span>
   <span class="set-meta">{set.ability ?? 'Ability not specified'} · {set.nature}</span>
   <span class="set-stats">SP: {statLine(set) || 'None assigned'}</span>
   <span class="set-moves" aria-label="Moves">
-    {#each set.moves as move (move)}<span>{move}</span>{/each}
+    {#each set.moves as move (move)}
+      {@const info = store.wikiDex?.moves[normWiki(move)]}
+      <span class="set-move">
+        <strong>{move}</strong>
+        {#if info}
+          <span class="set-move-kind"><TypeChip typeName={info.t} /><span>{info.c}</span></span>
+          <span class="set-move-values" aria-label="Move stats">
+            {#if info.bp}<span>{info.bp} BP</span>{/if}
+            {#if typeof info.acc === 'number' || info.acc === true}<span>{fmtMoveAcc(info.acc)}{#if typeof info.acc === 'number'} acc{/if}</span>{/if}
+            {#if info.pp != null}<span>{info.pp} PP</span>{/if}
+            {#if info.pr}<span>{info.pr > 0 ? '+' : ''}{info.pr} priority</span>{/if}
+          </span>
+        {/if}
+      </span>
+    {/each}
   </span>
 {/snippet}
 
@@ -275,5 +295,10 @@
   .set-head { display: flex; align-items: center; gap: .45rem; min-width: 0; }
   .set-meta, .set-stats { font-size: .8rem; color: var(--muted); }
   .set-moves { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .2rem .55rem; padding-top: .3rem; border-top: 1px solid var(--line); font-size: .83rem; }
+  .set-item, .set-move-kind, .set-move-values { display: flex; align-items: center; flex-wrap: wrap; gap: .18rem .35rem; min-width: 0; }
+  .set-item :global(.item-sprite) { inline-size: 1.25rem; block-size: 1.25rem; object-fit: contain; }
+  .set-move { display: grid; align-content: start; min-width: 0; gap: .24rem; padding: .35rem; border: 1px solid var(--line); }
+  .set-move-kind, .set-move-values { color: var(--muted); font-size: .78rem; }
+  .set-move-kind :global(.tag) { font-size: inherit; white-space: nowrap; }
   .team-grid .pick-mark { margin: 0; font-size: .76rem; }
 </style>

@@ -5,7 +5,7 @@ export const WORKSPACES = {
   compare: 'Compare',
   wiki: 'Wiki',
   prep: 'Match Prep',
-  beta: 'Beta',
+  beta: 'Live Notes [Beta]',
 } as const;
 
 export type WorkspaceId = keyof typeof WORKSPACES;
