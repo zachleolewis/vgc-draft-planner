@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceField from './ChoiceField.svelte';
   import { parseNotebookTeam } from '../lib/matchNotebookPrep.ts';
   import { possibleOpponentSpeed } from '../lib/matchSpeedReview.ts';
 
@@ -29,20 +30,15 @@
   {#if open}
     <p class="help">Choose two Pokémon from one completed turn. Enter the forms and field effects they had when they acted.</p>
     <div class="speed-fields">
-      <label>Your Pokémon
-        <select value={own?.name} onchange={event => { ownName = event.currentTarget.value; ownMega = false; }}>
-          {#each team as set (set.name)}<option value={set.name}>{set.name}</option>{/each}
-        </select>
+      <ChoiceField label="Your Pokémon" value={own?.name} onChoose={name => { ownName = name; ownMega = false; }}
+        choices={team.map(set => ({ value: set.name, label: set.name }))} />
+      <ChoiceField label="Opponent preview" value={opponent} placeholder="Choose Pokémon" onChoose={name => opponent = name}
+        choices={[...new Set(opponentNames)].map(name => ({ value: name, label: name }))} />
+      <label>Opponent Pokémon or alternate form
+        <input placeholder="Name or Mega form" maxlength="100" bind:value={opponent} />
       </label>
-      <label>Opponent Pokémon
-        <input list="speed-review-opponents" placeholder="Name or Mega form" maxlength="100" bind:value={opponent} />
-      </label>
-      <datalist id="speed-review-opponents">
-        {#each [...new Set(opponentNames)] as name (name)}<option value={name}></option>{/each}
-      </datalist>
-      <label>Who acted first?
-        <select bind:value={first}><option value="own">Your Pokémon</option><option value="opponent">Opponent</option></select>
-      </label>
+      <ChoiceField label="Who acted first?" value={first} onChoose={value => first = value}
+        choices={[{ value: 'own', label: 'Your Pokémon' }, { value: 'opponent', label: 'Opponent' }]} />
     </div>
     <fieldset class="speed-factors">
       <legend>Speed modifiers</legend>
@@ -79,7 +75,7 @@
   .speed-fields, .speed-factors, .speed-results { display: grid; gap: .55rem; margin-block: .65rem; min-width: 0; }
   .speed-fields, .speed-results { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
   .speed-fields label { display: grid; gap: .25rem; max-width: 100%; min-width: 0; }
-  .speed-fields :is(select, input) { max-width: 100%; width: 100%; min-width: 0; min-height: 2.5rem; }
+  .speed-fields input { max-width: 100%; width: 100%; min-width: 0; min-height: 2.5rem; }
   .speed-factors { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); border: 1px solid var(--line); padding: .65rem; }
   .speed-factors label, .speed-confirm { display: flex; gap: .45rem; align-items: flex-start; cursor: pointer; }
   .speed-confirm { padding: .6rem; background: var(--surface-highlight); }

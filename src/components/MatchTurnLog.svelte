@@ -5,6 +5,7 @@
   import { EVENT_KINDS, EVENT_LIMIT, fieldSlots, hpPercent, canMoveMatchEvent, moveMatchEvent, type MatchEvent, type EventKind,
     type MatchOutcome, type NotebookGame, type FieldSlots } from '../lib/matchNotebook.ts';
   import SpriteIcon from './SpriteIcon.svelte';
+  import ChoiceField from './ChoiceField.svelte';
   import { findNotebookSpecies, parseNotebookTeam } from '../lib/matchNotebookPrep.ts';
 
   let { game, number, teamPaste, opponentOptions, onChange }: {
@@ -29,7 +30,11 @@
   let leadError = $state('');
   let finishOpen = $state(false);
 
+  const opening = $derived(game.turn === 0);
   const active = $derived(fieldSlots(game));
+  const openingKinds: EventKind[] = ['Ability', 'Item', 'Field', 'Note'];
+  const leadChoices = $derived(addingLead === null ? [] : addingLead < 2 ? [...new Set(opponentOptions)]
+    .filter(name => name.toLowerCase() !== game.leads[addingLead === 0 ? 1 : 0].toLowerCase()) : game.picked);
   const lastHP = $derived(active.map(name => name ? game.events.findLast(event => event.kind === 'HP' && event.actor === name)?.value : undefined));
   const ownSets = $derived(parseNotebookTeam(teamPaste).sets);
   const selectedName = $derived(active[selectedSlot]);
@@ -71,9 +76,20 @@
         .sort((a, b) => Number(b.toLowerCase().startsWith(term)) - Number(a.toLowerCase().startsWith(term)))
         .slice(0, 12) : quickMoves;
     }
-    if (draft.kind === 'Switch') return draft.slot !== null && draft.slot < 2 ? opponentOptions : game.picked;
-    if (draft.kind === 'Ability') return Object.values(store.wikiDex?.abilities ?? {}).map(ability => ability.n);
-    if (draft.kind === 'Item') return Object.values(store.wikiDex?.items ?? {}).map(item => item.n);
+    const own = ownSets.find(set => set.name === draft?.actor);
+    const term = draft.value.trim().toLowerCase();
+    if (draft.kind === 'Switch') {
+      const names = draft.slot !== null && draft.slot < 2 ? opponentOptions : game.picked;
+      return names.filter(name => name.toLowerCase().includes(term)).slice(0, 8);
+    }
+    if (draft.kind === 'Ability' || draft.kind === 'Item') {
+      const known = draft.kind === 'Ability' ? own?.ability : own?.item;
+      const dex = draft.kind === 'Ability' ? store.wikiDex?.abilities : store.wikiDex?.items;
+      if (!term) return known ? [known] : [];
+      const names = [known, ...Object.values(dex ?? {}).map(entry => entry.n)]
+        .filter((name): name is string => !!name && name.toLowerCase().includes(term));
+      return [...new Set(names)].slice(0, 8);
+    }
     return [];
   });
 
@@ -137,16 +153,20 @@
     if (onChange({ ...game, events: game.events.filter((_, i) => i !== index) })) draft = null;
   }
 
-  function setLead(event: SubmitEvent) {
-    event.preventDefault();
+  function setLead(value: string) {
     if (addingLead === null) return;
     const leads: FieldSlots = [...game.leads];
-    const name = lead.trim();
-    if (name && leads[1 - addingLead].toLowerCase() === name.toLowerCase()) {
+    const name = value.trim();
+    if (addingLead >= 2 && !game.picked.includes(name)) return;
+    if (addingLead < 2 && name && leads[1 - addingLead].toLowerCase() === name.toLowerCase()) {
       leadError = 'Choose a different lead for each slot.';
       return;
     }
-    leads[addingLead] = name;
+    const slot = addingLead;
+    const partner = slot === 2 ? 3 : slot === 3 ? 2 : null;
+    if (partner !== null && leads[partner] === name) leads[partner] = leads[slot];
+    leads[slot] = name;
+    // A lineup correction must not reassign a recorded ability or item.
     if (onChange({ ...game, leads })) {
       selectedSlot = addingLead;
       addingLead = null;
@@ -158,10 +178,11 @@
   <div class="battle-workspace">
     <section class="battle-panel" aria-label="Battlefield">
       <header class="battle-head">
-        <div><p class="eyebrow">Battlefield</p><h3>Game {number} · Turn {game.turn}</h3></div>
+        <div><p class="eyebrow">Battlefield</p><h3>Game {number} · {opening ? 'Opening' : 'Turn ' + game.turn}</h3></div>
         <div class="inline-actions">
-          <button type="button" class="btn small" disabled={!!draft} onclick={() => finishOpen = !finishOpen} aria-expanded={finishOpen}>Finish game</button>
-          <button type="button" class="btn primary" disabled={!!draft} onclick={() => onChange({ ...game, turn: game.turn + 1 })}>Next turn <span aria-hidden="true">→</span></button>
+          {#if !opening}<button type="button" class="btn small" disabled={!!draft} onclick={() => finishOpen = !finishOpen} aria-expanded={finishOpen}>Finish game</button>{/if}
+          <button type="button" class="btn primary" disabled={!!draft || addingLead !== null}
+            onclick={() => onChange({ ...game, turn: game.turn + 1 })}>{opening ? 'Begin Turn 1' : 'Next turn'} <span aria-hidden="true">→</span></button>
         </div>
       </header>
       {#if finishOpen}
@@ -175,6 +196,9 @@
         </div>
       {/if}
 
+      {#if opening}
+        <p class="opening-guide">Set the four opening positions from the battle screen. Record ability, item and field messages in the order shown. Continue to Turn 1 when ready, even if a position is unknown.</p>
+      {/if}
       <div class="field" aria-label="Active slots">
         <div class="field-lines" aria-hidden="true"></div>
         {#each [[0, 1], [2, 3]] as side, sideIndex (sideIndex)}
@@ -199,7 +223,7 @@
                     </span>
                     <span class="health-label">{lastHP[index] ? 'HP ' + lastHP[index] : 'HP unrecorded'}</span>
                   </button>
-                  {#if index < 2}
+                  {#if opening || index < 2 && !game.leads[index]}
                     <button type="button" class="lead-link" onclick={() => { addingLead = index; lead = game.leads[index]; leadError = ''; draft = null; }}
                       aria-label={'Set ' + slotLabels[index].toLowerCase() + ' lead'}>{game.leads[index] ? 'Edit lead' : 'Set lead'}</button>
                   {/if}
@@ -211,17 +235,20 @@
       </div>
 
       {#if addingLead !== null}
-        <form class="entry lead-entry" onsubmit={setLead}>
-          <label>{slotLabels[addingLead]} lead <input bind:value={lead} list="notebook-opponent-names" maxlength="100" /></label>
-          <datalist id="notebook-opponent-names">
-            {#each opponentOptions as name (name)}<option value={name}></option>{/each}
-          </datalist>
-          {#if leadError}<span role="alert">{leadError}</span>{/if}
-          <div class="inline-actions">
-            <button type="submit" class="btn primary">Save lead</button>
-            <button type="button" class="btn" onclick={() => addingLead = null}>Cancel</button>
-          </div>
-        </form>
+        <div class="entry lead-entry">
+          {#if leadChoices.length}
+            <ChoiceField label={slotLabels[addingLead] + ' lead'} value={game.leads[addingLead]} placeholder="Choose Pokémon"
+              choices={leadChoices.map(name => ({ value: name, label: name }))} onChoose={setLead} />
+          {/if}
+          {#if addingLead < 2}
+            <form class="lead-manual" onsubmit={event => { event.preventDefault(); setLead(lead); }}>
+              <label>{slotLabels[addingLead]} lead <input bind:value={lead} maxlength="100" placeholder="Enter a name or leave unknown" aria-label="Enter lead manually" /></label>
+              {#if leadError}<span role="alert">{leadError}</span>{/if}
+              <button type="submit" class="btn primary">Save lead</button>
+            </form>
+          {/if}
+          <div class="inline-actions"><button type="button" class="btn" onclick={() => addingLead = null}>Cancel</button></div>
+        </div>
       {/if}
 
       <div class="commands">
@@ -236,7 +263,9 @@
             </div>
           {/if}
         </header>
-        {#if moveChoices.length}
+        {#if opening}
+          <p class="help">Choose the Pokémon that activated an ability or item, then log the message.</p>
+        {:else if moveChoices.length}
           <div class="move-grid" aria-label={'Moves for ' + selectedName}>
             {#each moveChoices as name (name)}
               {@const move = moveByName.get(name.toLowerCase())}
@@ -253,7 +282,7 @@
         {/if}
 
         <div class="action-strip" aria-label="Log an observation">
-          {#each EVENT_KINDS as kind (kind)}
+          {#each (opening || draft?.turn === 0 ? openingKinds : EVENT_KINDS) as kind (kind)}
             <button type="button" class="btn small" disabled={game.events.length >= EVENT_LIMIT && !draft}
               aria-pressed={draft?.kind === kind}
               onclick={() => draft ? changeKind(kind) : void edit(kind)}>{kind}</button>
@@ -265,17 +294,24 @@
           <form class="entry" onsubmit={save}>
             <div class="entry-head">
               <h4 bind:this={entryHeading} tabindex="-1">{replaceIndex !== null ? 'Edit' : insertIndex !== null ? 'Insert' : 'Log'} {draft.kind}</h4>
-              <span>{draft.actor || (draft.slot === null ? 'Field' : slotLabels[draft.slot])} · Turn {draft.turn}</span>
+              <span>{draft.actor || (draft.slot === null ? 'Field' : slotLabels[draft.slot])} · {draft.turn === 0 ? 'Opening' : 'Turn ' + draft.turn}</span>
             </div>
+            {#if draft.turn === 0 && draft.slot !== null && replaceIndex !== null}
+              <ChoiceField label="Which position?" value={String(draft.slot)}
+                choices={slotLabels.map((label, slot) => ({ value: String(slot), label: game.leads[slot] || label }))}
+                onChoose={value => { if (draft) { draft.slot = Number(value); draft.actor = game.leads[draft.slot]; } }} />
+            {/if}
             {#if draft.kind !== 'KO'}
               <label>{draft.kind === 'Move' ? 'Move name' : draft.kind === 'Switch' ? 'Incoming Pokémon' : draft.kind === 'HP' ? 'HP observed' : draft.kind}
-                <input bind:this={valueInput} bind:value={draft.value} list={suggestions.length ? 'notebook-values' : undefined}
+                <input bind:this={valueInput} bind:value={draft.value}
                   maxlength={draft.kind === 'Switch' ? 100 : 512} required />
               </label>
-              {#if suggestions.length}
-                <datalist id="notebook-values">
-                  {#each suggestions as option (option)}<option value={option}></option>{/each}
-                </datalist>
+              {#if draft.kind !== 'Move' && suggestions.length && !suggestions.includes(draft.value)}
+                <div class="inline-actions" aria-label={'Matching ' + draft.kind.toLowerCase() + ' options'}>
+                  {#each suggestions as option (option)}
+                    <button type="button" class="btn small" onclick={() => { if (draft) draft.value = option; }}>{option}</button>
+                  {/each}
+                </div>
               {/if}
             {/if}
             {#if draft.kind === 'Move'}
@@ -320,7 +356,7 @@
         {#each logGroups as [turn, entries] (turn)}
           {#each entries as { entry, index, order } (entry.id)}
             <li class:turn-start={order === 1}>
-              {#if order === 1}<p class="turn-divider">Turn {turn}</p>{/if}
+              {#if order === 1}<p class="turn-divider">{turn === 0 ? 'Opening' : 'Turn ' + turn}</p>{/if}
               <div class="event-row">
                 <span class="event-order" aria-hidden="true">{order}</span>
                 <div class="event-text">
@@ -353,6 +389,9 @@
   h3, h4, p, .timeline { margin: 0; }
   .eyebrow { color: var(--muted); font-size: .73rem; letter-spacing: .08em; text-transform: uppercase; }
   .inline-actions, .action-strip { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+  .opening-guide { padding: .65rem .9rem; line-height: 1.45; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .lead-manual { display: grid; gap: .4rem; justify-items: start; }
+  .lead-manual label { width: 100%; }
   .finish { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .65rem; padding: .75rem; border-bottom: 1px solid var(--line); }
   .field { position: relative; isolation: isolate; padding: .8rem; display: grid; gap: .7rem; overflow: hidden;
     background: linear-gradient(165deg, color-mix(in srgb, var(--accent) 8%, var(--surface-inset)), var(--surface-inset) 55%, color-mix(in srgb, var(--sel) 11%, var(--surface-inset))); }

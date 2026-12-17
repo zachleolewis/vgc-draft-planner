@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceField from './ChoiceField.svelte';
   import SpriteIcon from './SpriteIcon.svelte';
   import { store } from '../lib/state.svelte.ts';
   import { defaultThreat, findNotebookSpecies, notebookOptions, parseNotebookTeam, type TargetBuild, type Threat } from '../lib/matchNotebookPrep.ts';
@@ -159,9 +160,8 @@
             {#each modes as mode (mode.name)}
               <fieldset>
                 <legend>{mode.name}</legend>
-                <label>Spread <select value={mode.build} onchange={event => updateThreat(mode.name, { build: event.currentTarget.value as TargetBuild })}>
-                  {#each builds as build (build.id)}<option value={build.id}>{build.label}</option>{/each}
-                </select></label>
+                <ChoiceField label="Spread" value={mode.build} onChoose={value => updateThreat(mode.name, { build: value as TargetBuild })}
+                  choices={builds.map(build => ({ value: build.id, label: build.label }))} />
                 <label>Item <input value={mode.item} oninput={event => updateThreat(mode.name, { item: event.currentTarget.value })} /></label>
                 <label>Ability <input value={mode.ability ?? ''} oninput={event => updateThreat(mode.name, { ability: event.currentTarget.value })} /></label>
                 <label>Moves <input value={mode.moves.join(', ')} onchange={event => updateThreat(mode.name, { moves: event.currentTarget.value.split(',').map(name => name.trim()).filter(Boolean).slice(0, 4) })} /></label>
@@ -202,7 +202,7 @@
   .notebook-prep { border: 1px solid var(--line); background: var(--surface-inset); padding: clamp(.65rem, 2vw, 1.25rem); }
   .prep-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem; }
   h3, .help { margin: 0; }
-  textarea, input, select { width: 100%; min-width: 0; box-sizing: border-box; }
+  textarea, input { width: 100%; min-width: 0; box-sizing: border-box; }
   label { display: block; }
   textarea { resize: vertical; }
   .prep-choices, .threat-grid { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .4rem; }

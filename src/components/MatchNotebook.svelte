@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceField from './ChoiceField.svelte';
   import { tick } from 'svelte';
   import { store } from '../lib/state.svelte.ts';
   import { linkedMatchCoach, matchDateText, scheduledMatchOrder } from '../lib/matchSchedule.ts';
@@ -103,7 +104,7 @@
     if (started || complete || !validPicks(notebook.picked, notebook.names)) return;
     const [left, right] = notebook.picked;
     if (persist({ ...notebook, games: [...notebook.games, { picked: notebook.picked,
-      leads: ['', '', left, right], turn: 1, events: [], outcome: null }] })) focusContent();
+      leads: ['', '', left, right], turn: 0, events: [], outcome: null }] })) focusContent();
   }
 
   function updateGame(game: NotebookGame) {
@@ -187,7 +188,7 @@
                 <p class="logged-four">Brought {game.picked.join(' / ')}</p>
                 <ol class="history-events">
                   {#each game.events as entry (entry.id)}
-                    <li><strong>Turn {entry.turn}</strong> · {[entry.actor, entry.kind, entry.value, entry.target, entry.detail].filter(Boolean).join(' · ')}</li>
+                    <li><strong>{entry.turn === 0 ? 'Opening sequence' : 'Turn ' + entry.turn}</strong> · {[entry.actor, entry.kind, entry.value, entry.target, entry.detail].filter(Boolean).join(' · ')}</li>
                   {/each}
                 </ol>
               </details>
@@ -229,13 +230,8 @@
 {#snippet fixtureFields()}
   <div class="fixture-bar">
     {#if schedule.length}
-      <label>Fixture
-        <select value={fixture?.id} onchange={event => selected = event.currentTarget.value}>
-          {#each schedule as match (match.id)}
-            <option value={match.id}>Week {match.week} · {match.opponentName}</option>
-          {/each}
-        </select>
-      </label>
+      <div class="fixture-choice"><ChoiceField label="Fixture" value={fixture?.id} onChoose={id => selected = id}
+        choices={schedule.map(match => ({ value: match.id, label: 'Week ' + match.week + ' · ' + match.opponentName }))} /></div>
       {#if fixture && loadedKey === storageId && readOk}
         <label>Week deadline
           <input type="date" value={notebook.deadline} onchange={event => persist({ ...notebook, deadline: event.currentTarget.value })} />
@@ -273,10 +269,10 @@
   .score strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
   .score small { color: var(--muted); }
   .fixture-bar, .preview-card, .start-row { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; padding: .65rem; min-width: 0; border: 1px solid var(--line); background: var(--surface-inset); }
-  .fixture-bar label:first-child { flex: 1 1 13rem; }
+  .fixture-choice { flex: 1 1 13rem; }
   .fixture-bar label:nth-child(2) { flex: 1 1 9rem; max-width: 12rem; }
   label { display: grid; gap: .25rem; min-width: 0; max-width: 100%; }
-  select, input { min-height: 2.5rem; width: 100%; min-width: 0; max-width: 100%; }
+  input { min-height: 2.5rem; width: 100%; min-width: 0; max-width: 100%; }
   .fixture-brief { margin-inline-start: auto; display: grid; gap: .2rem; min-width: 0; overflow-wrap: anywhere; }
   .storage-status { font-size: .82rem; color: var(--muted); }
   .series { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; }
