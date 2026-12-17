@@ -97,9 +97,14 @@ try {
 
     await page.waitForFunction(() => window.DATA_BY_ID?.has('Gengar'));
     await page.evaluate(() => {
-      window.state = { ...window.state, schedule: [
+      const state = window.state;
+      const opponentId = 'beta-opponent';
+      const coaches = [{id:'beta-self',name:'Notebook player'},{id:opponentId,name:'Notebook fixture'}];
+      const roster = ['Politoed','Pelipper','Torkoal','Raichu','Lucario','Gengar','Salamence-Mega','Arcanine-Hisui','Farigiraf','Rillaboom'];
+      window.state = { ...state, mode:'live', coaches, userIndex:0, transactions: roster.map(pokemonId => ({type:'roster-add',coachId:opponentId,
+        pokemonId,species:pokemonId,cost:1,afterTurn:0,at:'2030-12-01T00:00:00.000Z'})), schedule: [
         {id:'beta-other',week:1,opponentId:null,opponentName:'Earlier fixture',date:null,startsAt:null,notes:'',played:false},
-        {id:'beta-game',week:2,opponentId:null,opponentName:'Notebook fixture',date:null,startsAt:null,notes:'',played:false},
+        {id:'beta-game',week:2,opponentId,opponentName:'Notebook fixture',date:null,startsAt:null,notes:'',played:false},
       ] };
     });
     const prepTab = page.getByRole('tab', { name: 'Match Prep', exact: true });
@@ -115,8 +120,30 @@ try {
     assert.match(await betaPanel.getByRole('button', { name: /^Fixture/ }).textContent(), /Week 2 · Notebook fixture/);
     assert.equal(await betaPanel.locator('select, datalist').count(), 0);
     await betaPanel.getByLabel('Week deadline').fill('2030-12-18');
-    await betaPanel.getByLabel('Opponent’s confirmed six').fill('Politoed, Pelipper, Torkoal, Raichu, Lucario, Gengar');
-    await betaPanel.getByRole('button', {name:'Save preview',exact:true}).click();
+    const preview = betaPanel.getByRole('region', {name:'Opponent preview'});
+    const opponentSlot = index => preview.getByRole('button', {name: new RegExp('^Slot ' + index + ' ')});
+    const six = ['Politoed', 'Pelipper', 'Torkoal', 'Raichu', 'Lucario', 'Gengar'];
+    await opponentSlot(1).click();
+    assert.equal(await preview.getByRole('option').count(), 10);
+    assert.ok((await opponentSlot(1).boundingBox()).height >= 44);
+    await preview.getByRole('option',{name:six[0],exact:true}).click();
+    await opponentSlot(2).press('ArrowDown');
+    assert.equal(await preview.getByRole('option',{name:'Politoed',exact:true}).count(), 0);
+    await preview.getByRole('option',{name:six[1],exact:true}).press('Enter');
+    await opponentSlot(1).click();
+    await preview.getByRole('option',{name:'Clear slot',exact:true}).click();
+    assert.match(await opponentSlot(2).innerText(), /Pelipper/i, 'Clearing a slot preserves the other positions');
+    for (const index of [0, 2, 3, 4, 5]) {
+      await opponentSlot(index+1).click();
+      await preview.getByRole('option',{name:six[index],exact:true}).click();
+    }
+    await preview.getByText('6 / 6 selected', {exact:true}).waitFor();
+    await page.reload();
+    await betaTab.click();
+    await betaPanel.getByRole('button', { name: /^Fixture/ }).click();
+    await betaPanel.getByRole('option', {name:/^Week 2/}).click();
+    await preview.getByText('6 / 6 selected', {exact:true}).waitFor();
+    assert.match(await opponentSlot(2).innerText(), /Pelipper/i);
     const team = [
       ['Garchomp','Rough Skin','Jolly','Earthquake','Dragon Claw','Rock Slide','Protect'],
       ['Gengar','Cursed Body','Timid','Shadow Ball','Sludge Bomb','Icy Wind','Protect'],
@@ -126,6 +153,14 @@ try {
       ['Raichu','Lightning Rod','Timid','Thunderbolt','Fake Out','Volt Switch','Protect'],
     ].map(([mon,ability,nature,...moves]) => [mon, 'Ability: '+ability, nature+' Nature', ...moves.map(move=>'- '+move)].join('\n')).join('\n\n');
     await betaPanel.getByLabel('Your six Champions sets').fill(team);
+    const firstSet = betaPanel.locator('.set-preview').first();
+    assert.match(await firstSet.innerText(), /Garchomp.*Rough Skin.*Jolly.*Earthquake.*Protect/is);
+    assert.equal(await betaPanel.locator('.set-preview').count(), 6);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Lineup setup fits its viewport');
+    if (process.env.BETA_LINEUP_SCREENSHOT) {
+      await betaPanel.locator('.preview-card').scrollIntoViewIfNeeded();
+      await page.screenshot({path:process.env.BETA_LINEUP_SCREENSHOT + '-' + width + '.png'});
+    }
     await betaPanel.getByRole('button', {name:'Lock six',exact:true}).click();
     await betaPanel.getByText('Compare bring-four plans',{exact:true}).click();
     await betaPanel.getByRole('button',{name:'Use this four',exact:true}).first().waitFor();

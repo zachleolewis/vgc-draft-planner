@@ -1,5 +1,6 @@
 <script lang="ts">
   import ChoiceField from './ChoiceField.svelte';
+  import SpriteIcon from './SpriteIcon.svelte';
   import { tick } from 'svelte';
   import { store } from '../lib/state.svelte.ts';
   import { linkedMatchCoach, matchDateText, scheduledMatchOrder } from '../lib/matchSchedule.ts';
@@ -25,7 +26,10 @@
   const storageId = $derived(fixture ? notebookKey(store.activeLeagueId, fixture.id) : '');
   const opponent = $derived(fixture ? linkedMatchCoach(fixture, store.draftState.coaches, store.userCoach?.id) : undefined);
   const opponentIds = $derived(fixture?.rosters?.opponent ?? (opponent ? store.rosters[opponent.id] ?? [] : []));
-  const opponentRoster = $derived(opponentIds.map(id => store.dataById.get(id)?.n ?? id));
+  const opponentRoster = $derived([...new Set(opponentIds.map(id => store.dataById.get(id)?.n ?? id))]);
+  const confirmed = $derived(notebook.opponentPreview.filter(Boolean));
+  const opponentOptions = $derived(confirmed.length === 6 ? confirmed : [...new Set([...confirmed, ...opponentRoster])]);
+  const previewSlots = [0, 1, 2, 3, 4, 5];
   const latest = $derived(notebook.games.at(-1));
   const started = $derived(!!latest && !latest.outcome);
   const complete = $derived(completeSeries(notebook.games));
@@ -45,7 +49,7 @@
       storedRaw = localStorage.getItem(key);
       const restored = readNotebook(storedRaw);
       notebook = restored;
-      previewText = restored.opponentPreview.join(', ');
+      previewText = restored.opponentPreview.filter(Boolean).join(', ');
       readOk = true;
     } catch {
       error = 'Could not open this notebook. Check that browser storage is available.';
@@ -87,6 +91,15 @@
       return;
     }
     persist({ ...notebook, opponentPreview: entries });
+  }
+
+  function setOpponentSlot(slot: number, name: string) {
+    if (notebook.games.length || (name && !opponentRoster.includes(name))) return;
+    const next = previewSlots.map(index => notebook.opponentPreview[index] ?? '');
+    if (name && next.some((value, index) => index !== slot && value.toLowerCase() === name.toLowerCase())) return;
+    next[slot] = name;
+    while (next.length && !next.at(-1)) next.pop();
+    persist({ ...notebook, opponentPreview: next });
   }
 
   function lockTeam(teamPaste: string, names: string[]) {
@@ -168,7 +181,7 @@
       {#if started && latest}
         {#key storageId + ':' + notebook.games.length}
           <MatchTurnLog game={latest} number={notebook.games.length} teamPaste={notebook.teamPaste}
-            opponentOptions={notebook.opponentPreview.length ? notebook.opponentPreview : opponentRoster}
+            {opponentOptions}
             onChange={updateGame} />
         {/key}
       {:else}
@@ -181,7 +194,7 @@
         {/if}
         {#if notebook.games.length}
           <div class="review-tools">
-            <MatchSpeedReview teamPaste={notebook.teamPaste} opponentNames={notebook.opponentPreview.length ? notebook.opponentPreview : opponentRoster} />
+            <MatchSpeedReview teamPaste={notebook.teamPaste} opponentNames={opponentOptions} />
             {#each notebook.games as game, index (index)}
               <details class="review-card">
                 <summary>Game {index + 1} · {game.events.length} events</summary>
@@ -197,17 +210,33 @@
         {/if}
         {#if !complete}
           {#key storageId}
-            <form class="preview-card" onsubmit={savePreview}>
-              <div>
-                <h3>Opponent preview</h3>
-                <label>Opponent’s confirmed six
-                  <input bind:value={previewText} maxlength="650" placeholder="Six names, separated by commas" disabled={notebook.games.length > 0} />
-                </label>
-              </div>
-              <button type="submit" class="btn" disabled={notebook.games.length > 0}>Save preview</button>
-            </form>
+            <section class="preview-card" aria-labelledby="opponent-preview-heading">
+              <header><h3 id="opponent-preview-heading">Opponent preview</h3><span>{confirmed.length} / 6 selected</span></header>
+              {#if opponentRoster.length && !notebook.games.length}
+                <div class="opponent-slots">
+                  {#each previewSlots as index (index)}
+                    {@const current = notebook.opponentPreview[index] ?? ''}
+                    {@const other = new Set(notebook.opponentPreview.filter((_, slot) => slot !== index).filter(Boolean))}
+                    <ChoiceField label={'Slot ' + (index + 1)} value={current} placeholder="Add Pokémon" large icon={opponentSprite}
+                      choices={[...(current ? [{ value: '', label: 'Clear slot' }] : []), ...opponentRoster
+                        .filter(name => !other.has(name)).map(name => ({ value: name, label: name }))]}
+                      onChoose={name => setOpponentSlot(index, name)} />
+                  {/each}
+                </div>
+              {:else if notebook.games.length}
+                <ul class="preview-locked">{#each confirmed as name, index (index)}<li>{@render opponentSprite(name)}{name}</li>{:else}<li>No lineup recorded</li>{/each}</ul>
+              {:else}
+                <p class="storage-status">Link the opponent in Match Prep to pick from their roster.</p>
+                <form class="preview-manual" onsubmit={savePreview}>
+                  <label>Opponent's confirmed six
+                    <input bind:value={previewText} maxlength="650" placeholder="Six names, separated by commas" />
+                  </label>
+                  <button type="submit" class="btn">Save preview</button>
+                </form>
+              {/if}
+            </section>
             <MatchNotebookPrep teamPaste={notebook.teamPaste} beforeLock={!notebook.games.length}
-              {opponentRoster} opponentPreview={notebook.opponentPreview} observations={facts} picked={notebook.picked}
+              {opponentRoster} opponentPreview={confirmed.length === 6 ? confirmed : []} observations={facts} picked={notebook.picked}
               onLock={lockTeam} onChoose={setPicks} />
           {/key}
           <div class="start-row">
@@ -226,6 +255,11 @@
     </div>
   {/if}
 </section>
+
+{#snippet opponentSprite(name: string)}
+  {@const row = store.catalogRows.find(row => row.n === name)}
+  {#if row}<SpriteIcon {row} compact />{/if}
+{/snippet}
 
 {#snippet fixtureFields()}
   <div class="fixture-bar">
@@ -268,7 +302,7 @@
   .score div { display: flex; gap: .45rem; align-items: center; justify-content: center; }
   .score strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
   .score small { color: var(--muted); }
-  .fixture-bar, .preview-card, .start-row { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; padding: .65rem; min-width: 0; border: 1px solid var(--line); background: var(--surface-inset); }
+  .fixture-bar, .start-row { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; padding: .65rem; min-width: 0; border: 1px solid var(--line); background: var(--surface-inset); }
   .fixture-choice { flex: 1 1 13rem; }
   .fixture-bar label:nth-child(2) { flex: 1 1 9rem; max-width: 12rem; }
   label { display: grid; gap: .25rem; min-width: 0; max-width: 100%; }
@@ -284,8 +318,15 @@
   .notebook-content, .review-tools { display: grid; min-width: 0; gap: .65rem; }
   .notebook-content:focus { outline: none; }
   .review-tools { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); align-items: start; }
-  .preview-card > div { flex: 1 1 19rem; min-width: 0; }
-  .preview-card h3 { margin-bottom: .35rem; }
+  .preview-card { display: grid; gap: .55rem; min-width: 0; padding: .75rem; border: 1px solid var(--line); background: var(--surface-inset); }
+  .preview-card header, .preview-manual { display: flex; gap: .55rem; flex-wrap: wrap; justify-content: space-between; align-items: baseline; }
+  .preview-card header span { color: var(--muted); font-size: .8rem; }
+  .preview-card p { margin: 0; }
+  .preview-manual { align-items: end; }
+  .preview-manual label { flex: 1 1 15rem; }
+  .opponent-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: .6rem; }
+  .preview-locked { display: flex; flex-wrap: wrap; gap: .5rem 1rem; padding: 0; margin: 0; list-style: none; }
+  .preview-locked li { display: flex; align-items: center; gap: .35rem; }
   .review-card, .notebook-error, .notebook-empty { min-width: 0; padding: .65rem; border: 1px solid var(--line); background: var(--surface-inset); }
   .review-card summary { cursor: pointer; font-weight: 700; }
   .reveals, .history-events { padding-left: 1.15rem; margin-bottom: .1rem; }

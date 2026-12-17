@@ -2,7 +2,7 @@
   import ChoiceField from './ChoiceField.svelte';
   import SpriteIcon from './SpriteIcon.svelte';
   import { store } from '../lib/state.svelte.ts';
-  import { defaultThreat, findNotebookSpecies, notebookOptions, parseNotebookTeam, type TargetBuild, type Threat } from '../lib/matchNotebookPrep.ts';
+  import { defaultThreat, findNotebookSpecies, notebookOptions, parseNotebookTeam, type NotebookSet, type TargetBuild, type Threat } from '../lib/matchNotebookPrep.ts';
 
   interface Props {
     teamPaste: string;
@@ -55,6 +55,15 @@
     else if (picked.length < 4) onChoose([...picked, name]);
   }
 
+  const statNames = { hp: 'HP', atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe' };
+
+  function statLine(set: NotebookSet) {
+    return Object.entries(statNames).flatMap(([id, label]) => {
+      const value = set.points[id as keyof NotebookSet['points']];
+      return value ? [value + ' ' + label] : [];
+    }).join(' / ');
+  }
+
   const positions = ['Lead 1', 'Lead 2', 'Reserve 1', 'Reserve 2'];
 
   function swap(index: number, nextIndex: number) {
@@ -86,14 +95,27 @@
   }
 </script>
 
+{#snippet setDetails(set: NotebookSet)}
+  {@const row = findRow(set.name)}
+  <span class="set-head">
+    {#if row}<SpriteIcon {row} compact />{/if}
+    <span class="mon-copy"><strong>{set.name}</strong><small>{set.item ?? 'No held item'}</small></span>
+  </span>
+  <span class="set-meta">{set.ability ?? 'Ability not specified'} · {set.nature}</span>
+  <span class="set-stats">SP: {statLine(set) || 'None assigned'}</span>
+  <span class="set-moves" aria-label="Moves">
+    {#each set.moves as move (move)}<span>{move}</span>{/each}
+  </span>
+{/snippet}
+
 <section aria-label="Prepare your bring four" class="notebook-prep">
   {#if beforeLock && (!teamPaste || replacing)}
     <form class="prep-import" onsubmit={lock}>
       <h3>{replacing ? 'Update your team' : 'Import your team'}</h3>
       <label for="notebook-team-paste">Your six Champions sets</label>
-      <textarea id="notebook-team-paste" rows="9" value={paste} maxlength="12000"
+      <textarea id="notebook-team-paste" rows="5" value={paste} maxlength="12000"
         oninput={event => draft = event.currentTarget.value} placeholder="Paste your six Pokémon sets here"></textarea>
-      <p class="help">Use a Champions Showdown paste with Stat Points in the EVs line. This checks format, point totals and duplicate species and items. Confirm each form, ability and move combination in Champions.</p>
+      <p class="help">Paste a Champions team. EV lines are read as Stat Points.</p>
       {#if tried && team.errors.length}
         <ul class="prep-errors" aria-live="polite">{#each team.errors as message, index (index)}<li>{message}</li>{/each}</ul>
       {/if}
@@ -101,6 +123,13 @@
         <button class="btn primary" type="submit">Lock six</button>
         {#if replacing}<button class="btn" type="button" onclick={() => { draft = null; tried = false; replacing = false; }}>Cancel</button>{/if}
       </div>
+      {#if team.sets.length}
+        <div class="team-grid" aria-label="Imported set preview">
+          {#each team.sets as set, index (index)}
+            <article class="set-preview">{@render setDetails(set)}</article>
+          {/each}
+        </div>
+      {/if}
     </form>
   {/if}
   {#if teamPaste}
@@ -131,13 +160,11 @@
     <div class="team-grid" aria-label="Your locked six">
       {#each lockedTeam.sets as set (set.name)}
         {@const index = picked.indexOf(set.name)}
-        {@const row = findRow(set.name)}
         <button class="team-choice" type="button" aria-pressed={index >= 0} disabled={index < 0 && picked.length === 4}
           aria-label={set.name + (index >= 0 ? ' · ' + positions[index] : '')}
           onclick={() => toggle(set.name)}>
-          {#if row}<SpriteIcon {row} compact />{/if}
-          <span class="mon-copy"><strong>{set.name}</strong><small>{index >= 0 ? positions[index] : (set.item ?? 'No held item')}</small></span>
-          {#if index >= 0}<span class="pick-mark" aria-hidden="true">✓</span>{/if}
+          {@render setDetails(set)}
+          {#if index >= 0}<span class="pick-mark">{positions[index]}</span>{/if}
         </button>
       {/each}
     </div>
@@ -219,7 +246,7 @@
   .lineup-mon, .lineup-order { display: flex; align-items: center; gap: .35rem; min-width: 0; }
   .lineup-mon strong, .mon-copy { min-width: 0; overflow-wrap: anywhere; }
   .lineup-order button { min-height: 2rem; }
-  .team-grid, .plan-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .plan-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .team-choice { display: flex; gap: .55rem; align-items: center; min-height: 3.5rem; min-width: 0; padding: .5rem;
     font: inherit; color: var(--text); text-align: left; border: 1px solid var(--line2); background: var(--surface-highlight); cursor: pointer; }
   .team-choice:disabled { opacity: .68; cursor: default; }
@@ -236,8 +263,17 @@
   .plan-card ul { padding-left: 1.2rem; }
   .plan-card button { margin-top: auto; }
   @media (max-width: 700px) {
-    .lineup, .team-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lineup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .plan-grid { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 390px) { .lineup-mon { flex-wrap: wrap; } .team-choice { gap: .3rem; } }
+  .team-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(15rem, calc((100% - 1rem) / 3))), 1fr)); }
+  .team-grid .team-choice, .set-preview { position: relative; display: grid; align-content: start; justify-items: start; gap: .35rem; min-width: 0; padding: .65rem;
+    text-align: start; border: 1px solid var(--line); background: var(--surface-inset); overflow-wrap: anywhere; }
+  .team-grid .team-choice:hover:not(:disabled) { border-color: var(--sel); }
+  .team-grid .team-choice[aria-pressed="true"] { background: var(--surface-selected); border-color: var(--sel); }
+  .set-head { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+  .set-meta, .set-stats { font-size: .8rem; color: var(--muted); }
+  .set-moves { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .2rem .55rem; padding-top: .3rem; border-top: 1px solid var(--line); font-size: .83rem; }
+  .team-grid .pick-mark { margin: 0; font-size: .76rem; }
 </style>

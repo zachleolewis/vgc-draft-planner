@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
 
-  let { label, value = '', choices, placeholder = 'Choose…', onChoose }: {
+  let { label, value = '', choices, placeholder = 'Choose…', large = false, icon, onChoose }: {
     label: string;
     value?: string;
     choices: readonly { value: string; label: string }[];
     placeholder?: string;
+    large?: boolean;
+    icon?: Snippet<[string]>;
     onChoose: (value: string) => void;
   } = $props();
 
@@ -46,14 +48,14 @@
 
 <svelte:window onclick={event => { if (open && event.target instanceof Node && !root?.contains(event.target)) open = false; }} />
 
-<div class="choice" bind:this={root} onfocusout={event => {
+<div class="choice" class:large bind:this={root} onfocusout={event => {
   if (event.relatedTarget instanceof Node && !root?.contains(event.relatedTarget)) open = false;
 }}>
   <span id={id + '-label'}>{label}</span>
   <button class="btn trigger" type="button" bind:this={trigger} aria-haspopup="listbox" aria-expanded={open}
     aria-labelledby={id + '-label ' + id + '-value'} aria-controls={open ? id + '-options' : undefined}
     disabled={!choices.length} onkeydown={keydown} onclick={() => { if (open) open = false; else void show(); }}>
-    <span id={id + '-value'}>{choices.find(option => option.value === value)?.label ?? (value || placeholder)}</span>
+    <span class="choice-label">{#if icon && value}{@render icon(value)}{/if}<span id={id + '-value'}>{choices.find(option => option.value === value)?.label ?? (value || placeholder)}</span></span>
     <span aria-hidden="true">▾</span>
   </button>
   {#if open}
@@ -61,7 +63,7 @@
       {#each choices as option (option.value)}
         <button type="button" role="option" tabindex="-1" aria-selected={value === option.value} onkeydown={keydown}
           onclick={() => { onChoose(option.value); open = false; trigger?.focus(); }}>
-          <span>{option.label}</span>
+          <span class="choice-label">{#if icon && option.value}{@render icon(option.value)}{/if}<span>{option.label}</span></span>
           {#if value === option.value}<span aria-hidden="true">✓</span>{/if}
         </button>
       {/each}
@@ -73,10 +75,18 @@
   .choice { display: grid; position: relative; gap: .25rem; min-width: 0; text-align: start; }
   .trigger, .choices button { display: flex; justify-content: space-between; gap: .5rem; align-items: center; width: 100%; text-align: start; overflow-wrap: anywhere; }
   .trigger { min-height: 2.5rem; }
+  .large .trigger { min-height: 48px; }
+  .large .choices button { min-height: 44px; }
+  .choice-label { display: flex; align-items: center; gap: .45rem; min-width: 0; }
   .choices { position: absolute; z-index: 8; top: calc(100% + .2rem); inset-inline: 0; display: grid; max-height: 15rem;
     overflow-y: auto; padding: .25rem; border: 1px solid var(--line2); border-radius: var(--radius-sm, .35rem);
     background: var(--surface-highlight); box-shadow: 0 .5rem 1rem #0004; }
   .choices button { appearance: none; padding: .5rem; border: 0; border-radius: var(--radius-sm, .35rem); background: transparent; color: inherit; cursor: pointer; }
   .choices button:is(:hover, :focus-visible, [aria-selected="true"]) { background: var(--surface-inset); color: var(--accent); }
   .choices button:focus-visible { outline-offset: -2px; }
+  @media (max-width: 420px) {
+    .large .trigger { min-height: 66px; padding: .35rem .45rem; gap: .25rem; text-transform: none; }
+    .large .trigger .choice-label { display: grid; gap: .15rem; }
+    .large .trigger > span:last-child { align-self: start; }
+  }
 </style>
