@@ -23,7 +23,11 @@
   import LeagueSettings from './LeagueSettings.svelte';
   import NotesPanel from './NotesPanel.svelte';
 
-  let { onResetLayout }: { onResetLayout: () => void } = $props();
+  let { onResetLayout, betaEnabled, onBetaChange }: {
+    onResetLayout: () => void;
+    betaEnabled: boolean;
+    onBetaChange: (enabled: boolean) => void;
+  } = $props();
 
   const SECTIONS = [
     { id: 'roles', label: 'Roles' },
@@ -32,6 +36,7 @@
     { id: 'plans', label: 'Plans' },
     { id: 'leagues', label: 'Leagues' },
     { id: 'appearance', label: 'Appearance' },
+    { id: 'beta', label: 'Beta' },
   ] as const;
   type Section = (typeof SECTIONS)[number]['id'];
 
@@ -682,6 +687,21 @@
         <button id="resetLayoutBtn" type="button" class="btn small"
           onclick={() => { onResetLayout(); layoutNotice = 'Default layout restored.'; }}>Reset layout</button>
         <p class="help" role="status">{layoutNotice}</p>
+      </section>
+    </div>
+    <div id="settings-panel-beta" role="tabpanel" aria-labelledby="settings-tab-beta"
+      tabindex="0" hidden={section !== 'beta'}>
+      <div class="settings-intro">
+        <h2>Beta features</h2>
+        <p>Try the Match Notebook on this browser.</p>
+      </div>
+      <section class="settings-card">
+        <label>
+          <input type="checkbox" checked={betaEnabled} onchange={event => onBetaChange(event.currentTarget.checked)}
+            aria-describedby="beta-setting-help" />
+          Enable beta mode
+        </label>
+        <p id="beta-setting-help" class="help">Shows a Beta workspace tab. Your notebook entries are stored in this browser.</p>
       </section>
     </div>
   </div>

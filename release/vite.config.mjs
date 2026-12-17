@@ -35,6 +35,7 @@ export default defineConfig(({ mode }) => ({
           ['Planner data sources', 'DATA-CREDITS.txt'],
           ['Retro design system', '../theme/LICENSE.retro-design-system.txt'],
           ['Showdown-derived type references', '../src/lib/champions-coverage-data.LICENSE'],
+          ['Smogon damage calculator · https://github.com/smogon/damage-calc', 'LICENSE.smogon-calc.txt'],
         ].map(([label, file]) => label + '\n\n' + fs.readFileSync(path.resolve(root, file), 'utf8'));
         this.emitFile({ type: 'asset', fileName: 'assets/NOTICES.txt', source: notices.join('\n\n') });
       },

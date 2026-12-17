@@ -7,6 +7,8 @@
   import { isDrafteonSchedulePaste, parseDrafteonSchedulePaste, parseMatchPaste } from '../lib/matchSchedule.ts';
   import SpriteIcon from './SpriteIcon.svelte';
 
+  let { onOpenNotebook }: { onOpenNotebook?: (id: string) => void } = $props();
+
   const manual = '__manual__';
   let selectedId = $state('');
   let area = $state<HTMLElement>();
@@ -312,6 +314,9 @@
           <h3 id="prep-detail-title">vs {selected.opponentName}</h3>
           <p class="fixture-time">{matchDateText(selected)}</p>
           <div class="prep-actions">
+            {#if onOpenNotebook}
+              <button type="button" class="btn small" onclick={() => onOpenNotebook?.(selected.id)}>Open in Beta</button>
+            {/if}
             <button type="button" class="btn small" onclick={() => openEditor(selected)}>Edit match</button>
             <button type="button" class="btn small" onclick={() => setPlayed(selected, !selected.played)}>
               {selected.played ? 'Mark upcoming' : 'Mark played'}

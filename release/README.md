@@ -14,6 +14,12 @@ npm start
 
 Open the address Vite prints. The default build is deterministic and needs no network after installation. The board works without a server API, SQLite, spreadsheets or upstream snapshots. Exact-form Pokémon and item sprites are hosted with the site. See [artwork credits](release/SPRITE-CREDITS.txt) and the pinned [sprite manifest](release/sprite-manifest.json). Sprite files are separate from the MIT-licensed code. File import, saved plans and draft-flow editing stay in the browser. The same app entry, theme, Board scores, role summaries, Wiki, and Scouting views ship on Pages. The site uses a reviewed snapshot of the model and in-app evidence; it does not publish personal plans, workbook contents, or raw upstream captures. The data, font, and artwork credits are in Settings → Data & sources.
 
+## Match Notebook beta
+
+Open **Settings → Beta → Enable beta mode**, then open **Beta** in the workspace tabs. The setting is off by default and is remembered in this browser. The Match Prep workspace is the source for scheduled fixtures. Notebook records are stored separately in the browser by league and fixture. Turning the beta off hides the workspace and keeps its entries. Site data clearing removes these local records.
+
+Use prep to compare bring-four plans. During a game, record observed actions. Reopen prep between games as league rules allow.
+
 ## Daily evidence and deployment
 
 Pages checks evidence at **18:37 UTC** daily, subject to scheduling delays. Current M-D tournament aggregates and M9 Doubles placements are kept separate from historical M-C and M8. The five-Pokémon in-game set sample is separate from the scores. See the [ranking audit and methodology](RANKINGS.md).

@@ -37,6 +37,7 @@
     "vite-plugin-singlefile": "^2.3.4"
   },
   "dependencies": {
+    "@smogon/calc": "0.12.0",
     "@xyflow/svelte": "2.0.3"
   },
   "license": "MIT"

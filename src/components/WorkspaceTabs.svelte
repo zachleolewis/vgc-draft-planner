@@ -5,11 +5,12 @@
   interface Props {
     active: WorkspaceId;
     compareCount: number;
+    betaEnabled: boolean;
     onSelect: (id: WorkspaceId) => void;
   }
-  let { active, compareCount, onSelect }: Props = $props();
+  let { active, compareCount, betaEnabled, onSelect }: Props = $props();
   let focused = $derived(active);
-  const tabs = Object.keys(WORKSPACES) as WorkspaceId[];
+  const tabs = $derived((Object.keys(WORKSPACES) as WorkspaceId[]).filter(id => id !== 'beta' || betaEnabled));
 
   async function moveTo(id: WorkspaceId) {
     focused = id;

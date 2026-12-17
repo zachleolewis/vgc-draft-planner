@@ -59,6 +59,107 @@ try {
     browser = await chromium.launch({ channel: 'chrome' });
   }
   const origin = 'http://127.0.0.1:' + server.address().port;
+  {
+    const page = await browser.newPage();
+    const requests = [];
+    page.on('request', request => requests.push(request.url()));
+    await page.goto(origin + base);
+    const betaTab = page.getByRole('tablist', { name: 'Workspaces' }).getByRole('tab', { name: 'Beta', exact: true });
+    const betaSetting = page.getByRole('checkbox', { name: 'Enable beta mode' });
+    const betaPanel = page.getByRole('tabpanel', { name: 'Beta', exact: true });
+    const openBetaSettings = async () => {
+      await page.getByRole('button', { name: 'Settings', exact: true }).click();
+      await page.getByRole('tablist', { name: 'Settings sections' }).getByRole('tab', { name: 'Beta', exact: true }).click();
+    };
+    const done = () => page.getByRole('button', { name: 'Done', exact: true }).click();
+    assert.equal(await betaTab.count(), 0, 'Beta tab starts hidden');
+    await openBetaSettings();
+    assert.equal(await betaSetting.isChecked(), false);
+    await betaSetting.check();
+    await done();
+    await betaTab.waitFor();
+    assert.ok(!requests.some(url => /MatchNotebook[^/]*\.js/i.test(url)), 'Enabling Beta leaves its JavaScript unloaded');
+    await betaTab.click();
+    await betaPanel.getByRole('heading', { name: 'Match Notebook', exact: true }).waitFor();
+    assert.ok(requests.some(url => /MatchNotebook[^/]*\.js/i.test(url)), 'Opening Beta loads the notebook chunk');
+    await page.reload();
+    await betaTab.waitFor();
+    await betaTab.click();
+    await betaPanel.getByRole('heading', { name: 'Match Notebook', exact: true }).waitFor();
+    await openBetaSettings();
+    await betaSetting.uncheck();
+    await done();
+    assert.equal(await betaTab.count(), 0);
+    assert.equal(await page.locator('#workspace-panel-beta').count(), 0);
+    assert.equal(await page.getByRole('tab', { name: 'Match Prep', exact: true }).getAttribute('aria-selected'), 'true');
+    await page.reload();
+    assert.equal(await betaTab.count(), 0, 'Disabling Beta persists');
+
+    await page.waitForFunction(() => window.DATA_BY_ID?.has('Gengar'));
+    await page.evaluate(() => {
+      window.state = { ...window.state, schedule: [
+        {id:'beta-other',week:1,opponentId:null,opponentName:'Earlier fixture',date:null,startsAt:null,notes:'',played:false},
+        {id:'beta-game',week:2,opponentId:null,opponentName:'Notebook fixture',date:null,startsAt:null,notes:'',played:false},
+      ] };
+    });
+    const prepTab = page.getByRole('tab', { name: 'Match Prep', exact: true });
+    const schedule = page.getByRole('tabpanel', { name: 'Match Prep', exact: true });
+    await prepTab.click();
+    await schedule.getByRole('button', { name: 'Week 2, Notebook fixture', exact: true }).click();
+    assert.equal(await schedule.getByRole('button', { name: 'Open in Beta' }).count(), 0);
+    await openBetaSettings();
+    await betaSetting.check();
+    await done();
+    await schedule.getByRole('button', { name: 'Open in Beta' }).click();
+    await betaPanel.getByRole('heading', { name: 'Match Notebook' }).waitFor();
+    assert.equal(await betaPanel.getByLabel('Fixture').inputValue(), 'beta-game');
+    await betaPanel.getByLabel('Week deadline').fill('2030-12-18');
+    await betaPanel.getByLabel('Opponent’s confirmed six').fill('Politoed, Pelipper, Torkoal, Raichu, Lucario, Gengar');
+    await betaPanel.getByRole('button', {name:'Save preview',exact:true}).click();
+    const team = [
+      ['Garchomp','Rough Skin','Jolly','Earthquake','Dragon Claw','Rock Slide','Protect'],
+      ['Gengar','Cursed Body','Timid','Shadow Ball','Sludge Bomb','Icy Wind','Protect'],
+      ['Arcanine','Intimidate','Adamant','Flare Blitz','Extreme Speed','Will-O-Wisp','Protect'],
+      ['Torkoal','Drought','Quiet','Eruption','Heat Wave','Earth Power','Protect'],
+      ['Pelipper','Drizzle','Modest','Hurricane','Weather Ball','Tailwind','Protect'],
+      ['Raichu','Lightning Rod','Timid','Thunderbolt','Fake Out','Volt Switch','Protect'],
+    ].map(([mon,ability,nature,...moves]) => [mon, 'Ability: '+ability, nature+' Nature', ...moves.map(move=>'- '+move)].join('\n')).join('\n\n');
+    await betaPanel.getByLabel('Your six Champions sets').fill(team);
+    await betaPanel.getByRole('button', {name:'Lock six',exact:true}).click();
+    await betaPanel.getByText('Compare bring-four plans',{exact:true}).click();
+    await betaPanel.getByRole('button',{name:'Use this four',exact:true}).first().waitFor();
+    for (const name of ['Garchomp','Gengar','Arcanine','Torkoal']) {
+      await betaPanel.getByRole('region',{name:'Prepare your bring four'}).getByRole('button',{name,exact:true}).first().click();
+    }
+    await betaPanel.getByRole('button', { name: 'Start Game 1', exact: true }).click();
+    const log = betaPanel.getByRole('region', { name: 'Live turn notebook' });
+    assert.equal(await betaPanel.getByText('Compare bring-four plans',{exact:true}).count(),0);
+    await log.getByRole('button', {name:'Set opponent left lead',exact:true}).click();
+    await log.getByLabel('Opponent left lead',{exact:true}).fill('Politoed');
+    await log.getByRole('button', {name:'Save lead',exact:true}).click();
+    await log.getByRole('button', {name:'Move',exact:true}).click();
+    await log.getByLabel('Move name',{exact:true}).fill('Per');
+    assert.ok(await log.locator('datalist option[value="Perish Song"]').count(), 'Move prefix autocomplete finds Perish Song');
+    await log.getByLabel('Move name',{exact:true}).fill('Perish Song');
+    await log.getByRole('button', {name:'Save entry',exact:true}).click();
+    await log.getByRole('button', {name:'Next turn',exact:true}).click();
+    await page.reload();
+    await betaTab.click();
+    await betaPanel.getByLabel('Fixture').selectOption('beta-game');
+    await log.getByRole('heading', {name:'Game 1 · Turn 2',exact:true}).waitFor();
+    await log.getByRole('list',{name:'Game event timeline'}).getByText(/Politoed.*Perish Song/).waitFor();
+    assert.equal(await betaPanel.getByLabel('Week deadline').inputValue(), '2030-12-18');
+    await log.getByRole('button', {name:'Finish game',exact:true}).click();
+    await log.getByRole('button', {name:'Win',exact:true}).click();
+    await betaPanel.getByText('Politoed · Move · Perish Song',{exact:true}).waitFor();
+    const ownPicker = betaPanel.getByRole('region',{name:'Prepare your bring four'});
+    await ownPicker.getByRole('button',{name:/^Torkoal · Reserve 2$/}).click();
+    await ownPicker.getByRole('button',{name:'Raichu',exact:true}).first().click();
+    await betaPanel.getByRole('button',{name:'Start Game 2',exact:true}).click();
+    await log.getByRole('heading',{name:'Game 2 · Turn 1',exact:true}).waitFor();
+    assert.equal(await log.getByRole('list',{name:'Game event timeline'}).locator('li').count(),0);
+    await page.close();
+  }
   for (const width of [1440, 320]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     await page.goto(origin + base);

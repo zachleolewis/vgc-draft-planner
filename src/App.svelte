@@ -22,6 +22,28 @@
   import MatchPrep from './components/MatchPrep.svelte';
   import { WORKSPACES, type WorkspaceId } from './lib/workspaces.ts';
 
+  const betaKey = storageKey('vgc-draft-beta-v1');
+  let betaEnabled = $state(readBetaPreference());
+  let fixtureRequest = $state<{ league: string; id: string; version: number }>();
+  let notebook = $state.raw<Promise<typeof import('./components/MatchNotebook.svelte')> | null>(null);
+
+  function readBetaPreference() {
+    try { return localStorage.getItem(betaKey) === 'on'; } catch { return false; }
+  }
+
+  function setBeta(enabled: boolean) {
+    betaEnabled = enabled;
+    try {
+      if (enabled) localStorage.setItem(betaKey, 'on');
+      else localStorage.removeItem(betaKey);
+    } catch { /* Use the setting for this session. */ }
+    if (!enabled) {
+      back = back.filter(entry => entry.destination.workspace !== 'beta');
+      forward = forward.filter(entry => entry.destination.workspace !== 'beta');
+      if (workspaceId === 'beta') showWorkspace('prep');
+    }
+  }
+
   const views = [
     { id: 'plan', label: 'Plan' },
     { id: 'roster', label: 'Roster' },
@@ -64,6 +86,10 @@
 
 
   function showWorkspace(id: WorkspaceId, focusTab = false, restoreScroll = true) {
+    if (id === 'beta') {
+      if (!betaEnabled) return;
+      notebook ??= import('./components/MatchNotebook.svelte');
+    }
     const changed = workspaceId !== id;
     if (changed) scrolls[workspaceId] = window.scrollY;
     if (!seen.includes(id)) seen = [...seen, id];
@@ -77,8 +103,15 @@
   }
 
   function openWorkspace(id: WorkspaceId) {
+    if (id === 'beta' && !betaEnabled) return;
     if (workspaceId !== id) recordLocation();
     showWorkspace(id, true);
+  }
+
+  function openBetaFixture(id: string) {
+    if (!betaEnabled) return;
+    fixtureRequest = { league: store.activeLeagueId, id, version: (fixtureRequest?.version ?? 0) + 1 };
+    openWorkspace('beta');
   }
 
   function openScout(role?: string) {
@@ -115,7 +148,7 @@
     | { workspace: 'shortlists'; role: string }
     | { workspace: 'wiki'; article?: WikiNavigationLocation }
     | { workspace: 'compare'; view: CompareView }
-    | { workspace: 'flow' | 'prep' }
+    | { workspace: 'flow' | 'prep' | 'beta' }
   );
   type NavigationLocation = { destination: NavigationDestination; origin?: ReturnPoint };
   const historyLimit = 50;
@@ -173,6 +206,7 @@
   }
 
   function restoreLocation(target: NavigationDestination, origin?: ReturnPoint, returnFocus?: ReturnTarget) {
+    if (target.workspace === 'beta' && !betaEnabled) return;
     const revision = ++navigationRevision;
     showWorkspace(target.workspace, false, false);
     if (target.workspace === 'board') {
@@ -463,7 +497,7 @@
 <div class="planner-chrome" bind:this={chrome}>
   <Header board={workspaceId==='board'} canGoBack={back.length > 0} canGoForward={forward.length > 0}
     onEditCoach={editCoachRoster} onBack={() => navigateHistory('back')} onForward={() => navigateHistory('forward')}>
-    {#snippet tabs()}<WorkspaceTabs active={workspaceId} compareCount={comparisonCount} onSelect={openWorkspace} />{/snippet}
+    {#snippet tabs()}<WorkspaceTabs active={workspaceId} compareCount={comparisonCount} {betaEnabled} onSelect={openWorkspace} />{/snippet}
   </Header>
 </div>
 
@@ -585,13 +619,32 @@
   </div>
   <div class="tool-panel prep-content" id="workspace-panel-prep" role="tabpanel"
     aria-labelledby="workspace-tab-prep" hidden={workspaceId!=='prep'}>
-    {#if seen.includes('prep')}{#key store.activeLeagueId}<MatchPrep />{/key}{/if}
+    {#if seen.includes('prep')}{#key store.activeLeagueId}<MatchPrep onOpenNotebook={betaEnabled ? openBetaFixture : undefined} />{/key}{/if}
   </div>
+  {#if betaEnabled && notebook}
+    <div class="tool-panel prep-content" id="workspace-panel-beta" role="tabpanel"
+      aria-labelledby="workspace-tab-beta" hidden={workspaceId !== 'beta'}>
+      {#await notebook}
+        <p role="status">Loading Match Notebook…</p>
+      {:then { default: MatchNotebook }}
+        {#key store.activeLeagueId}
+          {#key fixtureRequest?.version}
+            <MatchNotebook onOpenSchedule={() => openWorkspace('prep')}
+              initialFixtureId={fixtureRequest?.league === store.activeLeagueId ? fixtureRequest.id : undefined} />
+          {/key}
+        {/key}
+      {:catch}
+        <p role="alert">Match Notebook could not load. Reload the planner and try again.</p>
+      {/await}
+    </div>
+  {:else if betaEnabled}
+    <div id="workspace-panel-beta" role="tabpanel" aria-labelledby="workspace-tab-beta" hidden></div>
+  {/if}
 </main>
 </div>
 
 <SetupDialog />
-<SettingsDialog onResetLayout={resetLayout} />
+<SettingsDialog onResetLayout={resetLayout} {betaEnabled} onBetaChange={setBeta} />
 <div id="toast" class="toast" class:hidden={!store.toastState.visible} class:bad={store.toastState.bad}
   role="status" aria-live="polite">{store.toastState.message}</div>
 
