@@ -20,6 +20,8 @@ Open **Settings → Beta → Enable beta mode**, then open **Live Notes [Beta]**
 
 Paste your six sets to review their cards, then lock the team. For a linked opponent, pick their confirmed six from the roster slots. Use prep to compare bring-four plans. In **Opening**, confirm the actual lead positions and record visible ability, item and field events in the order Champions shows them. Start Turn 1 when ready. During a turn, select a battlefield slot, choose a known move or search for it, then record the target and result. The log supports corrections and reordering within the same turn. Reopen prep between games as league rules allow.
 
+To reconstruct a finished Showdown doubles match, select its fixture and open **Import Showdown replays**. Enter your Showdown username and select the downloaded game HTML files together. The optional best-of-three overview establishes game order. Preview the opponent, leads and results, then save. The files are processed in the browser, and the import preserves existing game notes by requiring a fixture with no games. Saved games appear under the fixture’s review timeline.
+
 ## Daily evidence and deployment
 
 Pages checks evidence at **18:37 UTC** daily, subject to scheduling delays. Current M-D tournament aggregates and M9 Doubles placements are kept separate from historical M-C and M8. The five-Pokémon in-game set sample is separate from the scores. See the [ranking audit and methodology](RANKINGS.md).

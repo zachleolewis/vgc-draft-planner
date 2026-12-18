@@ -9,6 +9,8 @@
   import MatchNotebookPrep from './MatchNotebookPrep.svelte';
   import MatchTurnLog from './MatchTurnLog.svelte';
   import MatchSpeedReview from './MatchSpeedReview.svelte';
+  import MatchReplayImport from './MatchReplayImport.svelte';
+  import MatchReviewTimeline from './MatchReviewTimeline.svelte';
 
   let { onOpenSchedule, initialFixtureId = '' }: { onOpenSchedule: () => void; initialFixtureId?: string } = $props();
   let selected = $state<string | null>(null);
@@ -20,6 +22,7 @@
   let readOk = $state(false);
   let previewText = $state('');
   let contentStart = $state<HTMLElement>();
+  let importNotice = $state('');
 
   const schedule = $derived([...store.draftState.schedule].sort(scheduledMatchOrder));
   const fixture = $derived(schedule.find(m => m.id === (selected ?? initialFixtureId)) ?? schedule.find(m => !m.played) ?? schedule[0]);
@@ -41,6 +44,7 @@
     readOk = false;
     error = '';
     saved = false;
+    importNotice = '';
     loadedKey = key;
     notebook = blankNotebook();
     previewText = '';
@@ -126,6 +130,21 @@
     return updated;
   }
 
+  function saveReplayImport({ games, names, opponentPreview }: Pick<NotebookData, 'games' | 'names' | 'opponentPreview'>) {
+    if (notebook.games.length || !games.length || games.some(game => !game.outcome)) return false;
+    const next = { ...notebook, names, opponentPreview, games, picked: games.at(-1)?.picked ?? [] };
+    try {
+      readNotebook(JSON.stringify(next));
+    } catch {
+      error = 'The replay data exceeds the limits of this notebook.';
+      return false;
+    }
+    if (!persist(next)) return false;
+    importNotice = `Imported ${games.length} ${games.length === 1 ? 'game' : 'games'} into this fixture.`;
+    focusContent();
+    return true;
+  }
+
   function focusContent() {
     void tick().then(() => contentStart?.focus());
   }
@@ -185,27 +204,30 @@
             onChange={updateGame} />
         {/key}
       {:else}
+        {#if importNotice}<p class="import-notice" role="status">{importNotice}</p>{/if}
+        {#if !notebook.games.length}
+          {#key storageId}
+            <MatchReplayImport fixtureLabel={'Week ' + fixture.week + ' vs ' + fixture.opponentName}
+              hasTeamPaste={!!notebook.teamPaste} onSave={saveReplayImport} />
+          {/key}
+        {/if}
         {#if complete}<h3 class="review-heading">Series complete</h3>{/if}
         {#if facts.length}
-          <details class="review-card" open>
+          <details class="review-card" open={!complete}>
             <summary>Opponent reveals</summary>
             <ul class="reveals">{#each facts as fact (fact)}<li>{fact}</li>{/each}</ul>
           </details>
         {/if}
         {#if notebook.games.length}
           <div class="review-tools">
-            <MatchSpeedReview teamPaste={notebook.teamPaste} opponentNames={opponentOptions} />
             {#each notebook.games as game, index (index)}
               <details class="review-card">
                 <summary>Game {index + 1} · {game.events.length} events</summary>
-                <p class="logged-four">Brought {game.picked.join(' / ')}</p>
-                <ol class="history-events">
-                  {#each game.events as entry (entry.id)}
-                    <li><strong>{entry.turn === 0 ? 'Opening sequence' : 'Turn ' + entry.turn}</strong> · {[entry.actor, entry.kind, entry.value, entry.target, entry.detail].filter(Boolean).join(' · ')}</li>
-                  {/each}
-                </ol>
+                <p class="logged-four">{game.picked.length === 4 ? 'Brought' : 'Seen on your field'} {game.picked.join(' / ')}</p>
+                <MatchReviewTimeline events={game.events} />
               </details>
             {/each}
+            <MatchSpeedReview teamPaste={notebook.teamPaste} opponentNames={opponentOptions} />
           </div>
         {/if}
         {#if !complete}
@@ -329,9 +351,9 @@
   .preview-locked li { display: flex; align-items: center; gap: .35rem; }
   .review-card, .notebook-error, .notebook-empty { min-width: 0; padding: .65rem; border: 1px solid var(--line); background: var(--surface-inset); }
   .review-card summary { cursor: pointer; font-weight: 700; }
-  .reveals, .history-events { padding-left: 1.15rem; margin-bottom: .1rem; }
-  .reveals { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; }
-  .history-events li, .reveals li { overflow-wrap: anywhere; }
+  .reveals { padding-left: 1.15rem; margin-bottom: .1rem; display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; }
+  .reveals li { overflow-wrap: anywhere; }
+  .import-notice { margin: 0; }
   .logged-four { color: var(--muted); }
   .start-row { align-items: center; justify-content: space-between; }
   .notebook-error p, .notebook-empty p { margin: .25rem 0; }

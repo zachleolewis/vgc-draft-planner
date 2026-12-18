@@ -270,6 +270,72 @@ try {
     await log.getByRole('button', {name:'Begin Turn 1',exact:true}).click();
     await log.getByRole('heading',{name:'Game 2 · Turn 1',exact:true}).waitFor();
     assert.equal(await log.getByRole('list',{name:'Game event timeline'}).locator('li').count(),0);
+
+    await prepTab.click();
+    await schedule.getByRole('button', { name: 'Week 1, Earlier fixture', exact: true }).click();
+    await schedule.getByRole('button', { name: 'Open in Live Notes', exact: true }).click();
+    await betaPanel.getByText('Week 1 · vs Earlier fixture', { exact: true }).waitFor();
+    const replayFile = (number, opponentLead, activity) => {
+      const id = `gen9championsvgc2026regmdbo3-${101 + number}`;
+      const lines = [
+        '|gametype|doubles', '|player|p1|ReplayTester|1|', '|player|p2|ReplayRival|2|',
+        '|gen|9', '|tier|[Gen 9 Champions] VGC 2026 Reg M-D (Bo3)', `|t:|${1800000000 + number}`,
+        '|clearpoke',
+        ...['Garchomp', 'Heatran', 'Sneasler', 'Vanilluxe', 'Rillaboom', 'Araquanid'].map(name => `|poke|p1|${name}, L50|`),
+        ...['Pelipper', 'Politoed', 'Torkoal', 'Raichu', 'Gengar', 'Lucario'].map(name => `|poke|p2|${name}, L50|`),
+        '|teampreview|4', '|teamsize|p1|4', '|teamsize|p2|4', '|start',
+        '|switch|p1a: Garchomp|Garchomp, L50|100/100', '|switch|p1b: Heatran|Heatran, L50|100/100',
+        `|switch|p2a: ${opponentLead}|${opponentLead}, L50|100/100`, '|switch|p2b: Raichu|Raichu, L50|100/100',
+        ...activity, '|win|ReplayRival',
+      ];
+      return { name: `synthetic-game-${number}.html`, mimeType: 'text/html', buffer: Buffer.from(
+        `<input type="hidden" name="replayid" value="${id}"><script type="text/plain" class="battle-log-data">${lines.join('\n')}</script>`,
+      ) };
+    };
+    const firstReplay = replayFile(1, 'Pelipper', [
+      '|-weather|RainDance|[from] ability: Drizzle|[of] p2a: Pelipper', '|turn|1',
+      '|move|p2a: Pelipper|Hurricane|p1a: Garchomp', '|-damage|p1a: Garchomp|58/100',
+    ]);
+    const secondReplay = replayFile(2, 'Torkoal', [
+      '|-weather|SunnyDay|[from] ability: Drought|[of] p2a: Torkoal', '|turn|1',
+      '|move|p2a: Torkoal|Heat Wave|p1a: Garchomp|[spread] p1a,p1b', '|-damage|p1a: Garchomp|64/100',
+    ]);
+    await betaPanel.getByText('Import Showdown replays', { exact: true }).click();
+    await betaPanel.getByLabel('Showdown username', { exact: true }).fill('ReplayTester');
+    await betaPanel.getByLabel('Replay files', { exact: true }).setInputFiles([secondReplay, firstReplay]);
+    await betaPanel.getByRole('button', { name: 'Preview import', exact: true }).click();
+    const replayPreview = betaPanel.getByRole('region', { name: 'Replay import preview' });
+    const saveImport = betaPanel.getByRole('button', { name: 'Save replay notes', exact: true });
+    await saveImport.waitFor();
+    assert.match(await replayPreview.innerText(), /Earlier fixture/);
+    assert.match(await replayPreview.innerText(), /ReplayRival/);
+    assert.equal(await betaPanel.getByRole('heading', { name: 'Series complete' }).count(), 0, 'Preview leaves fixture unchanged');
+    await saveImport.click();
+    await betaPanel.getByText('Imported 2 games into this fixture.', { exact: true }).waitFor();
+    await betaPanel.getByRole('heading', { name: 'Series complete' }).waitFor();
+    await betaPanel.getByLabel('Series score, you 0, opponent 2').waitFor();
+    await betaPanel.getByText('Opponent reveals', { exact: true }).click();
+    await betaPanel.getByText('Pelipper \u00b7 Ability \u00b7 Drizzle', { exact: true }).waitFor();
+    await betaPanel.getByText('Torkoal \u00b7 Move \u00b7 Heat Wave', { exact: true }).waitFor();
+    const clickImportedGame = number => betaPanel.getByText(new RegExp(`^Game ${number} \\u00b7 \\d+ events$`)).click();
+    await clickImportedGame(1);
+    const timeline = betaPanel.getByRole('group', { name: 'Turn-by-turn notes', exact: true });
+    await timeline.getByRole('region', { name: 'Opening sequence', exact: true }).getByText(/Pelipper.*Drizzle/).waitFor();
+    await timeline.getByRole('region', { name: 'Turn 1', exact: true }).getByText(/Pelipper.*Hurricane.*Garchomp/).waitFor();
+    assert.match(await timeline.innerText(), /Opening sequence[\s\S]*Drizzle[\s\S]*Turn 1[\s\S]*Hurricane[\s\S]*58%/, 'Opening, move and resulting HP stay in protocol order');
+    await page.reload();
+    await betaTab.click();
+    await betaPanel.getByRole('button', { name: /^Fixture/ }).click();
+    await betaPanel.getByRole('option', { name: /^Week 1 \u00b7 Earlier fixture/ }).click();
+    await betaPanel.getByLabel('Series score, you 0, opponent 2').waitFor();
+    await clickImportedGame(2);
+    await timeline.getByRole('region', { name: 'Turn 1', exact: true }).getByText(/Torkoal.*Heat Wave/).waitFor();
+    await prepTab.click();
+    await schedule.getByRole('button', { name: 'Week 2, Notebook fixture', exact: true }).click();
+    await schedule.getByRole('button', { name: 'Open in Live Notes', exact: true }).click();
+    await log.getByRole('heading',{name:'Game 2 · Turn 1',exact:true}).waitFor();
+    assert.equal(await log.getByRole('list',{name:'Game event timeline'}).locator('li').count(), 0, 'Replay import touches only the selected fixture');
+    assert.equal(await betaPanel.getByText('Import Showdown replays', { exact: true }).count(), 0, 'Import cannot overwrite a recorded fixture');
     await page.close();
   }
   for (const width of [1440, 320]) {
