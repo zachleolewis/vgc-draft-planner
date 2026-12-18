@@ -20,12 +20,13 @@
   import DraftFlowPanel from './components/DraftFlowPanel.svelte';
   import WorkspaceTabs from './components/WorkspaceTabs.svelte';
   import MatchPrep from './components/MatchPrep.svelte';
-  import { WORKSPACES, type WorkspaceId } from './lib/workspaces.ts';
+  import { isBetaWorkspace, WORKSPACES, type WorkspaceId } from './lib/workspaces.ts';
 
   const betaKey = storageKey('vgc-draft-beta-v1');
   let betaEnabled = $state(readBetaPreference());
   let fixtureRequest = $state<{ league: string; id: string; version: number }>();
   let notebook = $state.raw<Promise<typeof import('./components/MatchNotebook.svelte')> | null>(null);
+  let typeQuiz = $state.raw<Promise<typeof import('./components/TypeChartQuiz.svelte')> | null>(null);
 
   function readBetaPreference() {
     try { return localStorage.getItem(betaKey) === 'on'; } catch { return false; }
@@ -38,9 +39,9 @@
       else localStorage.removeItem(betaKey);
     } catch { /* Use the setting for this session. */ }
     if (!enabled) {
-      back = back.filter(entry => entry.destination.workspace !== 'beta');
-      forward = forward.filter(entry => entry.destination.workspace !== 'beta');
-      if (workspaceId === 'beta') showWorkspace('prep');
+      back = back.filter(entry => !isBetaWorkspace(entry.destination.workspace));
+      forward = forward.filter(entry => !isBetaWorkspace(entry.destination.workspace));
+      if (isBetaWorkspace(workspaceId)) showWorkspace('prep');
     }
   }
 
@@ -89,6 +90,9 @@
     if (id === 'beta') {
       if (!betaEnabled) return;
       notebook ??= import('./components/MatchNotebook.svelte');
+    } else if (id === 'typeQuiz') {
+      if (!betaEnabled) return;
+      typeQuiz ??= import('./components/TypeChartQuiz.svelte');
     }
     const changed = workspaceId !== id;
     if (changed) scrolls[workspaceId] = window.scrollY;
@@ -103,7 +107,7 @@
   }
 
   function openWorkspace(id: WorkspaceId) {
-    if (id === 'beta' && !betaEnabled) return;
+    if (isBetaWorkspace(id) && !betaEnabled) return;
     if (workspaceId !== id) recordLocation();
     showWorkspace(id, true);
   }
@@ -148,7 +152,7 @@
     | { workspace: 'shortlists'; role: string }
     | { workspace: 'wiki'; article?: WikiNavigationLocation }
     | { workspace: 'compare'; view: CompareView }
-    | { workspace: 'flow' | 'prep' | 'beta' }
+    | { workspace: 'flow' | 'prep' | 'beta' | 'typeQuiz' }
   );
   type NavigationLocation = { destination: NavigationDestination; origin?: ReturnPoint };
   const historyLimit = 50;
@@ -206,7 +210,7 @@
   }
 
   function restoreLocation(target: NavigationDestination, origin?: ReturnPoint, returnFocus?: ReturnTarget) {
-    if (target.workspace === 'beta' && !betaEnabled) return;
+    if (isBetaWorkspace(target.workspace) && !betaEnabled) return;
     const revision = ++navigationRevision;
     showWorkspace(target.workspace, false, false);
     if (target.workspace === 'board') {
@@ -639,6 +643,20 @@
     </div>
   {:else if betaEnabled}
     <div id="workspace-panel-beta" role="tabpanel" aria-labelledby="workspace-tab-beta" hidden></div>
+  {/if}
+  {#if betaEnabled && typeQuiz}
+    <div class="tool-panel prep-content" id="workspace-panel-typeQuiz" role="tabpanel"
+      aria-labelledby="workspace-tab-typeQuiz" hidden={workspaceId !== 'typeQuiz'}>
+      {#await typeQuiz}
+        <p role="status">Loading Type Chart Test…</p>
+      {:then { default: TypeChartQuiz }}
+        <TypeChartQuiz />
+      {:catch}
+        <p role="alert">Type Chart Test could not load. Reload the planner and try again.</p>
+      {/await}
+    </div>
+  {:else if betaEnabled}
+    <div id="workspace-panel-typeQuiz" role="tabpanel" aria-labelledby="workspace-tab-typeQuiz" hidden></div>
   {/if}
 </main>
 </div>

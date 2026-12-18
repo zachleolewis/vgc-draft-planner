@@ -693,7 +693,7 @@
       tabindex="0" hidden={section !== 'beta'}>
       <div class="settings-intro">
         <h2>Beta features</h2>
-        <p>Try the Match Notebook on this browser.</p>
+        <p>Try experimental features on this browser.</p>
       </div>
       <section class="settings-card">
         <label>
@@ -701,7 +701,7 @@
             aria-describedby="beta-setting-help" />
           Enable beta mode
         </label>
-        <p id="beta-setting-help" class="help">Shows the Live Notes [Beta] workspace tab. Your notebook entries are stored in this browser.</p>
+        <p id="beta-setting-help" class="help">Shows the Live Notes [Beta] and Type Chart Test [Beta] workspace tabs. Your entries and quiz score are stored in this browser.</p>
       </section>
     </div>
   </div>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { WORKSPACES, type WorkspaceId } from '../lib/workspaces.ts';
+  import { isBetaWorkspace, WORKSPACES, type WorkspaceId } from '../lib/workspaces.ts';
 
   interface Props {
     active: WorkspaceId;
@@ -10,7 +10,7 @@
   }
   let { active, compareCount, betaEnabled, onSelect }: Props = $props();
   let focused = $derived(active);
-  const tabs = $derived((Object.keys(WORKSPACES) as WorkspaceId[]).filter(id => id !== 'beta' || betaEnabled));
+  const tabs = $derived((Object.keys(WORKSPACES) as WorkspaceId[]).filter(id => !isBetaWorkspace(id) || betaEnabled));
 
   async function moveTo(id: WorkspaceId) {
     focused = id;
