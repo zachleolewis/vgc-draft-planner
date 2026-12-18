@@ -1,9 +1,11 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
+  eligibleQuizPokemon,
   emptyScore,
   formatMultiplier,
   generateQuestion,
+  QUIZ_MOVES_BY_TYPE,
   QUIZ_MULTIPLIERS,
   readQuizScore,
   recordQuizAnswer,
@@ -18,17 +20,39 @@ test('formatMultiplier formats all supported multipliers', () => {
   );
 });
 
-test('generateQuestion picks two distinct defense types and accurate multiplier', () => {
-  const q1 = generateQuestion(null, () => 0);
-  assert.notEqual(q1.defense[0], q1.defense[1]);
+test('QUIZ_MOVES_BY_TYPE has damaging moves for every type', () => {
+  for (const type of COVERAGE_TYPES) {
+    const moves = QUIZ_MOVES_BY_TYPE[type];
+    assert.ok(moves.length > 0, `expected damaging moves for ${type}`);
+    for (const move of moves) {
+      assert.equal(move.type, type);
+      assert.ok(move.power > 0);
+    }
+  }
+});
+
+test('generateQuestion picks Reg M-D Pokémon (single or dual type) and matching attacking move', () => {
+  /** @type {import('../shared/types.ts').CompactRow[]} */
+  const samplePool = /** @type {any} */ ([
+    { id: 'raichu', n: 'Raichu', l: 1, types: ['Electric'] },
+    { id: 'charizard', n: 'Charizard', l: 1, md: 1, types: ['Fire', 'Flying'] },
+    { id: 'banned', n: 'BannedMon', l: 0, types: ['Water'] },
+  ]);
+  assert.equal(eligibleQuizPokemon(samplePool).length, 2);
+
+  const q1 = generateQuestion({ pool: samplePool, rng: () => 0 });
+  assert.equal(q1.pokemon?.id, 'raichu');
+  assert.deepEqual(q1.defense, ['Electric']);
+  assert.equal(q1.move?.type, q1.attack);
   assert.equal(q1.answer, typeEffect(q1.attack, q1.defense));
 
   let calls = 0;
-  const values = [0, 0, 0, 0.5, 0.25, 0.75];
-  const q2 = generateQuestion(q1, () => values[calls++] ?? 0.3);
-  assert.notEqual(q2.defense[0], q2.defense[1]);
+  const values = [0, 0, 0, 0, 0, 0.7, 0.5, 0.9];
+  const q2 = generateQuestion({ previous: q1, pool: samplePool, rng: () => values[calls++] ?? 0.6 });
+  assert.equal(q2.pokemon?.id, 'charizard');
+  assert.deepEqual(q2.defense, ['Fire', 'Flying']);
+  assert.equal(q2.move?.type, q2.attack);
   assert.equal(q2.answer, typeEffect(q2.attack, q2.defense));
-  assert.ok(!(q2.attack === q1.attack && q2.defense[0] === q1.defense[0] && q2.defense[1] === q1.defense[1]));
 });
 
 test('singleTypeSpread returns complete independent weaknesses, neutral, resists, and immunities', () => {

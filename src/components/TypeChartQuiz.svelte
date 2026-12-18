@@ -1,8 +1,11 @@
 <script lang="ts">
+  import SpriteIcon from './SpriteIcon.svelte';
   import TypeChip from './TypeChip.svelte';
   import { storageKey } from '../lib/profile.ts';
+  import { store } from '../lib/state.svelte.ts';
   import {
     QUIZ_MULTIPLIERS,
+    eligibleQuizPokemon,
     emptyScore,
     formatMultiplier,
     generateQuestion,
@@ -24,14 +27,21 @@
     }
   }
 
+  const quizPool = $derived(eligibleQuizPokemon(store.catalogRows));
   let score = $state<QuizScore>(loadScore());
-  let question = $state<TypeQuizQuestion>(generateQuestion());
+  let question = $state<TypeQuizQuestion>(generateQuestion({ pool: store.catalogRows }));
   let selectedAnswer = $state<QuizMultiplier | null>(null);
 
   const answered = $derived(selectedAnswer !== null);
   const isCorrect = $derived(selectedAnswer === question.answer);
   const spreads = $derived(question.defense.map(defend => singleTypeSpread(defend, question.attack)));
   const accuracy = $derived(score.total ? Math.round((score.correct / score.total) * 100) : 0);
+
+  $effect(() => {
+    if (!question.pokemon && quizPool.length > 0 && !answered) {
+      question = generateQuestion({ pool: quizPool });
+    }
+  });
 
   function saveScore(next: QuizScore) {
     try {
@@ -50,7 +60,7 @@
   }
 
   function nextQuestion() {
-    question = generateQuestion(question);
+    question = generateQuestion({ previous: question, pool: quizPool });
     selectedAnswer = null;
   }
 
@@ -69,7 +79,7 @@
     <div>
       <h2>Type Chart Test</h2>
       <p class="muted">
-        Pick the incoming damage multiplier for the attacking type against the dual typing.
+        Pick the incoming damage multiplier for the attacking move against the Regulation M-D Pokémon shown.
       </p>
     </div>
     <div class="quiz-stats" aria-label="Test score">
@@ -92,18 +102,34 @@
   <div class="quiz-card">
     <div class="matchup-row">
       <div class="matchup-side">
-        <span class="side-label">Attacking Type</span>
-        <div class="type-display">
+        <span class="side-label">Attacking Move</span>
+        <div class="type-display attack-display">
+          {#if question.move}
+            <span class="move-title">{question.move.name}</span>
+            <span class="move-bp">{question.move.power} BP</span>
+          {/if}
           <TypeChip typeName={question.attack} />
         </div>
       </div>
+
       <span class="vs-sep" aria-hidden="true">→</span>
+
       <div class="matchup-side">
-        <span class="side-label">Defending Dual Typing</span>
-        <div class="type-display">
-          <TypeChip typeName={question.defense[0]} />
-          <span class="slash" aria-hidden="true">/</span>
-          <TypeChip typeName={question.defense[1]} />
+        <span class="side-label">Defending Pokémon</span>
+        <div class="type-display defender-display">
+          {#if question.pokemon}
+            <div class="defender-mon">
+              <SpriteIcon row={question.pokemon.row} compact />
+              <strong>{question.pokemon.name}</strong>
+            </div>
+          {/if}
+          <div class="defender-types">
+            <TypeChip typeName={question.defense[0]} />
+            {#if question.defense[1]}
+              <span class="slash" aria-hidden="true">/</span>
+              <TypeChip typeName={question.defense[1]} />
+            {/if}
+          </div>
         </div>
       </div>
     </div>
@@ -133,9 +159,12 @@
             {#if !isCorrect && selectedAnswer !== null}
               You picked {formatMultiplier(selectedAnswer)} —
             {/if}
-            {question.attack} vs {question.defense[0]} / {question.defense[1]} is
+            {question.move ? `${question.move.name} (${question.attack})` : question.attack} vs
+            {question.pokemon ? `${question.pokemon.name} (${question.defense.join(' / ')})` : question.defense.join(' / ')} is
             <strong>{formatMultiplier(question.answer)}</strong>
-            ({formatMultiplier(spreads[0].vsAttack)} × {formatMultiplier(spreads[1].vsAttack)}).
+            {#if spreads.length === 2}
+              ({formatMultiplier(spreads[0].vsAttack)} × {formatMultiplier(spreads[1].vsAttack)}).
+            {/if}
           </span>
         </div>
         <button type="button" class="btn primary" onclick={nextQuestion}>Next question</button>
@@ -150,7 +179,7 @@
         Full weaknesses, neutral matchups, resistances, and immunities for each defending type on its own.
         <span class="highlight-legend">{question.attack}</span> is highlighted.
       </p>
-      <div class="spread-grid">
+      <div class="spread-grid" class:single={spreads.length === 1}>
         {#each spreads as spread (spread.type)}
           <article class="spread-card">
             <header class="spread-card-head">
@@ -290,12 +319,35 @@
   }
   .type-display {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: center;
     gap: 8px;
     padding: 8px 12px;
     background: var(--surface-inset);
     border: 1px solid var(--line);
     font-size: 1.05rem;
+  }
+  .move-title {
+    font-weight: 700;
+  }
+  .move-bp {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--muted);
+    padding: 1px 6px;
+    border: 1px solid var(--line2);
+    background: var(--surface);
+  }
+  .defender-mon {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .defender-types {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
   .vs-sep {
     font-size: 1.35rem;
@@ -369,6 +421,9 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
+  }
+  .spread-grid.single {
+    grid-template-columns: minmax(0, 1fr);
   }
   .spread-card {
     display: grid;
