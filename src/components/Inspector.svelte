@@ -17,7 +17,8 @@
   } from '../lib/live.ts';
   import { mergeRankedEvidence, fmtSample, clampPct, rankedEvidenceText } from '../lib/competitiveEvidence.ts';
   import { store } from '../lib/state.svelte.ts';
-  import { STAT_LABELS, baseStatColor, pokemonBaseStats, wikiPokemon } from '../lib/wiki.ts';
+  import { STAT_LABELS, baseStatColor, pokemonBaseStats } from '../lib/wiki.ts';
+  import { championsMdWikiAbilities } from '../lib/championsMdWiki.ts';
   import PokemonSpeedSummary from './PokemonSpeedSummary.svelte';
   import PokemonUsageStats from './PokemonUsageStats.svelte';
   import RankedSetEvidence from './RankedSetEvidence.svelte';
@@ -246,9 +247,8 @@
   });
 
   const confLabel = $derived(row ? CONF_LABELS[row.cf || 'Unknown'] || 'Unknown' : 'Unknown');
-  const wp = $derived(row ? wikiPokemon(store.wikiDex, row.id) : null);
   const baseStats = $derived(row ? pokemonBaseStats(store.wikiDex, row.id, row) : null);
-  const abilities = $derived(wp?.ab || []);
+  const abilities = $derived(row ? [...championsMdWikiAbilities(row)] : []);
   const learnset = $derived(row ? championsLearnsetRows(row, store.wikiDex) : []);
   const filteredLearnset = $derived.by(() => {
     const q = learnsetFilter.trim().toLowerCase();

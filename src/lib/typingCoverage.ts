@@ -85,6 +85,7 @@ const BATTLE_FORM_LEARNSETS: Record<string, string | undefined> = {
   darmanitanzen: 'darmanitan',
   darmanitangalarzen: 'darmanitangalar',
   eiscuenoice: 'eiscue',
+  floette: 'floetteeternal',
   mimikyubusted: 'mimikyu',
   morpekohangry: 'morpeko',
   palafinhero: 'palafin',

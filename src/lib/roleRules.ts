@@ -1,7 +1,7 @@
 import type { CompactRow, WikiDex } from '../../shared/types.ts';
 import { roleProfileOf, rolesOf, typesOf } from '../../shared/scoring.ts';
-import { normWiki, pokemonBaseStats, wikiPokemon } from './wiki.ts';
-import { championsLearnset } from './typingCoverage.ts';
+import { normWiki, pokemonBaseStats } from './wiki.ts';
+import { championsMdWikiAbilities, championsMdWikiMoves } from './championsMdWiki.ts';
 
 export const conditionFields = [
   ['move', 'Champions move'], ['ability', 'Ability'], ['type', 'Type'],
@@ -72,11 +72,9 @@ export function matchRoleCondition(row: CompactRow, dex: WikiDex | null, conditi
   const query = normWiki(condition.value);
   if (!query) return false;
   if (condition.field === 'type') return typesOf(row).some((type) => normWiki(type) === query);
-  if (condition.field === 'move') return championsLearnset(row)?.includes(query) ?? false;
+  if (condition.field === 'move') return championsMdWikiMoves(row).includes(query);
   if (condition.field === 'ability') {
-    const abilities = wikiPokemon(dex, row.id)?.ab ?? [];
-    return abilities.some((name) => normWiki(name) === query)
-      || Boolean(row.ec?.abilityForms?.some((entry) => normWiki(entry.ability) === query));
+    return championsMdWikiAbilities(row).some((name) => normWiki(name) === query);
   }
   const stats = pokemonBaseStats(dex, row.id, row);
   if (!stats) return false;

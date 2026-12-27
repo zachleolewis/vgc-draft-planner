@@ -2,7 +2,8 @@ import type { CompactRow, WikiDex } from '../../shared/types.ts';
 import { rolesOf, typesOf } from '../../shared/scoring.ts';
 import { roleMatches } from './rolePreview.ts';
 import { isRetiredRole, roleAlternatives } from './roleAliases.ts';
-import { normWiki, pokemonBaseStats, pokemonHasAbility, pokemonLearnsMove } from './wiki.ts';
+import { championsMdWikiAbilities, championsMdWikiMoves } from './championsMdWiki.ts';
+import { normWiki, pokemonBaseStats } from './wiki.ts';
 
 export const BOARD_STATS = [
   ['hp', 'HP'], ['atk', 'Attack'], ['def', 'Defense'], ['spa', 'Special Attack'],
@@ -184,10 +185,14 @@ export function matchesBoardQuery(row: CompactRow, clauses: readonly SearchClaus
       switch (clause.kind) {
         case 'ability': {
           const ability = normWiki(term);
-          matches = Boolean(ability) && (Boolean(row.ec?.abilityForms?.some(form => normWiki(form.ability).includes(ability))) || pokemonHasAbility(wikiDex, row.id, term));
+          matches = Boolean(ability) && championsMdWikiAbilities(row).some(name => normWiki(name).includes(ability));
           break;
         }
-        case 'move': matches = Boolean(normWiki(term)) && pokemonLearnsMove(wikiDex, row.id, term); break;
+        case 'move': {
+          const move = normWiki(term);
+          matches = Boolean(move) && championsMdWikiMoves(row).some(id => id === move || normWiki(wikiDex?.moves?.[id]?.n || id).includes(move));
+          break;
+        }
         case 'type': matches = typesOf(row).some(t => t.toLowerCase() === term); break;
         case 'role': {
           matches = roleMatches(row, clause.value) ||

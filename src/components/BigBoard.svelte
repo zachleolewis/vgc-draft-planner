@@ -3,8 +3,8 @@
   import type { CompactRow, RoleProfileEntry } from '../../shared/types.ts';
   import { legal, mdPending, roleProfileOf, rolesOf, typesOf } from '../../shared/scoring.ts';
   import { store } from '../lib/state.svelte.ts';
-  import { normWiki, pokemonBaseStats, wikiPokemon } from '../lib/wiki.ts';
-  import { championsLearnset } from '../lib/typingCoverage.ts';
+  import { normWiki, pokemonBaseStats } from '../lib/wiki.ts';
+  import { championsMdWikiAbilities, championsMdWikiMoves } from '../lib/championsMdWiki.ts';
   import TypeChip from './TypeChip.svelte';
 
   import { getPreviewEvidence, previewRoles } from '../lib/rolePreview.ts';
@@ -68,13 +68,12 @@
     const clues = scoutRules?.[role] ?? (role === 'Trick Room' ? ['Trick Room'] : []);
     const itemClues = itemRules?.[role] ?? [];
     if (!clues.length && !itemClues.length) return [];
-    const p = wikiPokemon(store.wikiDex, row.id);
     const observed = new Set(store.evidenceLens === 'tournament' ? [] : [
       ...(row.mv ?? []).map(x => normWiki(x.name)),
       ...(row.ab ?? []).map(x => normWiki(x.name)),
       ...(row.ec?.abilityForms ?? []).map(x => normWiki(x.ability)),
     ]);
-    const dex = new Set([...(championsLearnset(row) ?? []), ...(p?.ab ?? [])].map(normWiki));
+    const dex = new Set([...championsMdWikiMoves(row), ...championsMdWikiAbilities(row)].map(normWiki));
     const items = new Set((store.evidenceLens === 'tournament' ? [] : row.it ?? []).map(x => normWiki(x.name)));
     return [
       ...clues.filter(n => observed.has(normWiki(n))).map(name => ({ name, observed: true })),

@@ -1,8 +1,8 @@
 import type { CompactRow, RoleProfileEntry, WikiDex } from '../../shared/types.ts';
 import { rolesOf } from '../../shared/scoring.ts';
 import { roleAlternatives } from './roleAliases.ts';
-import { championsLearnset } from './typingCoverage.ts';
-import { normWiki, wikiPokemon } from './wiki.ts';
+import { championsMdWikiAbilities, championsMdWikiMoves } from './championsMdWiki.ts';
+import { normWiki } from './wiki.ts';
 import snapshot from './role-preview-data.json' with { type: 'json' };
 import submitted from './submitted-roles-data.json' with { type: 'json' };
 
@@ -67,10 +67,10 @@ export const previewRoles: Rule[] = [
   ...Object.entries(offenseRoleNames).map(([id, label]) => ({ id, label, group: 'Offense' })),
 ];
 
-function lexicon(row: CompactRow, dex: WikiDex | null) {
+function lexicon(row: CompactRow, _dex: WikiDex | null) {
   return {
-    learned: new Set(championsLearnset(row) ?? []),
-    abilities: new Set((wikiPokemon(dex, row.id)?.ab ?? []).map(normWiki)),
+    learned: new Set(championsMdWikiMoves(row)),
+    abilities: new Set(championsMdWikiAbilities(row).map(normWiki)),
   };
 }
 

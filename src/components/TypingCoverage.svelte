@@ -8,17 +8,18 @@
     defensiveAbilityNotes,
     type CoverageExample,
   } from '../lib/typingCoverage.ts';
-  import { normWiki, wikiPokemon } from '../lib/wiki.ts';
+  import { championsMdWikiAbilities, championsMdWikiMoves } from '../lib/championsMdWiki.ts';
+  import { normWiki } from '../lib/wiki.ts';
   import TypeChip from './TypeChip.svelte';
 
-  let { row, wikiDex, showRanked = true, moveIds, abilityNames }: {
+  let { row, wikiDex: _wikiDex, showRanked = true, moveIds, abilityNames }: {
     row: CompactRow; wikiDex: WikiDex | null; showRanked?: boolean; moveIds?: readonly string[]; abilityNames?: readonly string[];
   } = $props();
   const observed = $derived(new Set(showRanked ? [...(row.mv ?? []), ...(row.sdm ?? [])].map((move) => normWiki(move.name)) : []));
   const defense = $derived(defenseCoverage(typesOf(row)));
-  const attack = $derived(buildAttackCoverage(row, moveIds));
+  const attack = $derived(buildAttackCoverage(row, moveIds ?? championsMdWikiMoves(row)));
   const abilityNotes = $derived(
-    defensiveAbilityNotes(abilityNames ?? wikiPokemon(wikiDex, row.id)?.ab ?? [])
+    defensiveAbilityNotes(abilityNames ?? championsMdWikiAbilities(row))
   );
 
   function examples(moves: CoverageExample[]): string {

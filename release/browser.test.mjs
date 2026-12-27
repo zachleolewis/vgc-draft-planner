@@ -554,6 +554,10 @@ try {
     assert.ok(await setup.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Setup fits its dialog');
     await setup.getByRole('button', { name: 'Close', exact: true }).click();
     const search = page.locator('#search');
+    await search.fill('move:Role Play, move:Fake Out');
+    await page.locator('#board [data-select="Meowstic-M-Mega"]').waitFor();
+    assert.equal(await page.locator('#board [data-select="Sableye"]').count(), 0);
+    assert.equal(await page.locator('#board [data-select="Medicham-Mega"]').count(), 0);
     await search.fill('Raichu');
     for (const id of ['Raichu','Raichu-Mega-X','Raichu-Mega-Y']) {
       const number = page.locator('#board [data-select="' + id + '"] .national-dex');

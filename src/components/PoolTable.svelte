@@ -15,6 +15,7 @@
   } from '../../shared/scoring.ts';
   import { store } from '../lib/state.svelte.ts';
   import { BOARD_SORT_OPTIONS, BOARD_STATS, parseBoardQuery } from '../lib/boardSearch.ts';
+  import { championsMdWikiDex } from '../lib/championsMdWiki.ts';
   import { roleGroup } from '../lib/rolePreview.ts';
   import { effectiveBoardSort } from '../lib/facets.ts';
   import SpriteIcon from './SpriteIcon.svelte';
@@ -60,7 +61,8 @@
   const quickIsStat = $derived(BOARD_STATS.some(([key]) => key === quickField));
   const quickSuggestions = $derived.by(() => {
     if (!facetsOpen || quickIsStat) return [];
-    const source = quickField === 'move' ? store.wikiDex?.moves : store.wikiDex?.abilities;
+    const mdDex = championsMdWikiDex(store.wikiDex);
+    const source = quickField === 'move' ? mdDex?.moves : mdDex?.abilities;
     const query = quickValue.trim().toLowerCase();
     const names = [...new Set(Object.values(source || {}).map(entry => entry.n))].sort();
     return (query ? names.filter(name => name.toLowerCase().includes(query)) : names).slice(0, 35);

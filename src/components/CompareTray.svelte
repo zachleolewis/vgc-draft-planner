@@ -12,8 +12,9 @@
   import { completionPrices, pointsToFill } from '../lib/draftWorkbench.ts';
   import { roleMatches } from '../lib/rolePreview.ts';
   import { roleAlternatives } from '../lib/roleAliases.ts';
-  import { normWiki, wikiAbilityNames } from '../lib/wiki.ts';
-  import { buildAttackCoverage, championsLearnset, defenseCoverage, defensiveAbilityNotes } from '../lib/typingCoverage.ts';
+  import { normWiki } from '../lib/wiki.ts';
+  import { championsMdWikiAbilities, championsMdWikiMoves } from '../lib/championsMdWiki.ts';
+  import { buildAttackCoverage, defenseCoverage, defensiveAbilityNotes } from '../lib/typingCoverage.ts';
   import { statNames, statMax, statProfile, relative, roleSupport, roleGroups } from '../lib/comparisonProfile.ts';
   import SpriteIcon from './SpriteIcon.svelte';
   import TypeChip from './TypeChip.svelte';
@@ -108,7 +109,7 @@
 
   const profiles = $derived(rows.map(row => statProfile(store.wikiDex,row)));
   const roles = $derived(roleGroups(rows));
-  const abilities = $derived(rows.map(row => wikiAbilityNames(store.wikiDex,row)));
+  const abilities = $derived(rows.map(row => [...championsMdWikiAbilities(row)]));
   // Curated high-impact doubles utility. These are legal-pool capabilities, not usage or a single set.
   const toolGroups = [
     ['Turn order', ['Tailwind','Trick Room','Icy Wind','Electroweb','Thunder Wave','After You','Quash']],
@@ -116,9 +117,9 @@
     ['Disruption', ['Fake Out','Taunt','Encore','Disable','Spore','Haze','Clear Smog','Snarl','Parting Shot']],
     ['Team support', ['Helping Hand','Coaching','Heal Pulse','Life Dew','Reflect','Light Screen','Aurora Veil']],
   ] as const;
-  const learned = $derived(rows.map(row => { const pool = championsLearnset(row); return pool ? new Set(pool) : undefined; }));
+  const learned = $derived(rows.map(row => { const pool = championsMdWikiMoves(row); return pool.length ? new Set(pool) : undefined; }));
   const defenses = $derived(rows.map(row => defenseCoverage(typesOf(row))));
-  const offenses = $derived(rows.map(row => buildAttackCoverage(row)));
+  const offenses = $derived(rows.map(row => buildAttackCoverage(row, championsMdWikiMoves(row))));
   const sources = $derived(rows.map(row => store.rankingSources(row)));
   const sourceNames = $derived(store.evidenceLens === 'combined' ? ['Tournament', 'Ranked'] : store.evidenceLens === 'smogon' ? ['Ranked'] : ['Tournament']);
   const read = (label: string, fn: (row: CompactRow, index: number) => Cell): Metric => ({ label, cells: rows.map(fn) });
