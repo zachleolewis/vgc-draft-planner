@@ -17,13 +17,17 @@
 
   let nowMs = $state(Date.now());
   let scoutingGrid: HTMLDivElement | undefined = $state();
+  let scoutingOpenOverride = $state<boolean | null>(null);
 
   function jumpToOnClock() {
-    const card = scoutingGrid?.querySelector<HTMLElement>('.on-clock');
-    if (!card || !scoutingGrid) return;
-    const left = scoutingGrid.scrollLeft + card.getBoundingClientRect().left - scoutingGrid.getBoundingClientRect().left;
-    scoutingGrid.scrollTo({ left });
-    card.focus({ preventScroll: true });
+    scoutingOpenOverride = true;
+    requestAnimationFrame(() => {
+      const card = scoutingGrid?.querySelector<HTMLElement>('.on-clock');
+      if (!card || !scoutingGrid) return;
+      const left = scoutingGrid.scrollLeft + card.getBoundingClientRect().left - scoutingGrid.getBoundingClientRect().left;
+      scoutingGrid.scrollTo({ left });
+      card.focus({ preventScroll: true });
+    });
   }
 
   const isPreDraft = $derived(store.draftState.mode === 'pre-draft');
@@ -33,6 +37,7 @@
   const done = $derived(
     !isPreDraft && coaches.length > 0 && cursor === coaches.length * store.pickCount
   );
+  const scoutingExpanded = $derived(scoutingOpenOverride ?? !done);
   const turn = $derived(store.currentTurn);
 
   const statusText = $derived(
@@ -256,14 +261,25 @@
       <h2 id="scoutingTitle">Coach scouting</h2>
       <span id="scoutingCount" class="muted">{coaches.length} coaches · Snake order</span>
     </div>
-    {#if turn}
-      <button type="button" class="btn small scout-jump" onclick={jumpToOnClock}>
-        Find {currentCoachText}
+    <div class="scouting-controls">
+      {#if turn}
+        <button type="button" class="btn small scout-jump" onclick={jumpToOnClock}>
+          Find {currentCoachText}
+        </button>
+      {/if}
+      <button
+        type="button"
+        class="btn small"
+        aria-expanded={scoutingExpanded}
+        aria-controls="scoutingGrid"
+        onclick={() => { scoutingOpenOverride = !scoutingExpanded; }}
+      >
+        {scoutingExpanded ? 'Hide coaches' : 'Show coaches'}
       </button>
-    {/if}
+    </div>
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll this named region.) -->
-  <div id="scoutingGrid" class="scouting-grid" role="region" aria-label="Coach cards" tabindex="0" bind:this={scoutingGrid}>
+  <div id="scoutingGrid" class="scouting-grid" class:scouting-collapsed={!scoutingExpanded} role="region" aria-label="Coach cards" tabindex="0" bind:this={scoutingGrid}>
     {#each scoutingCards as card (card.coach.id)}
       <article class="scout-card" class:you={card.isYou} class:on-clock={card.onClock}
         aria-current={card.onClock ? 'step' : undefined} aria-label={card.coach.name}

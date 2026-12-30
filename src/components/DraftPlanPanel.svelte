@@ -157,8 +157,13 @@
         {#if goal.holders.length}
           <span class="muted">{goal.holders.map(row => row.n).join(', ')}</span>
         {:else}
-          <button class="btn small" type="button" aria-pressed={selectedGoal === goal.role}
-            onclick={() => selectedGoal = selectedGoal === goal.role ? '' : goal.role}>{goal.count} options</button>
+          <button
+            class="btn small"
+            class:goal-empty={goal.count === 0}
+            type="button"
+            aria-pressed={selectedGoal === goal.role}
+            onclick={() => selectedGoal = selectedGoal === goal.role ? '' : goal.role}
+          >{goal.count} options</button>
         {/if}
       </div>
       {#if selectedGoal === goal.role && !goal.holders.length}
@@ -192,6 +197,12 @@
   select { max-width: 100%; min-width: 0; }
   dl div, .goal-row, .goal-candidates li { display: flex; gap: .4rem; flex-wrap: wrap; align-items: baseline; justify-content: space-between; }
   dt { font-weight: bold; }
+  .goal-empty {
+    color: var(--muted);
+    border-color: var(--line);
+    border-style: dashed;
+    background: transparent;
+  }
   dd { margin: 0; }
   .goal-row { border-bottom: 1px solid var(--line); padding: .35rem 0; }
   .goal-candidates { padding: .3rem; margin: .2rem 0; max-height: 14rem; overflow: auto; }

@@ -288,7 +288,12 @@
                       <div class="reading" class:is-number={cell.value != null}>
                         <span class:unknown={cell.label === absent}>{cell.label}</span>
                         {#if offset && i !== refIndex && rows.length > 1}
-                          <span class="delta" aria-label={(offset === 'Tie' ? 'Tied with ' : offset + ' vs. ') + ref.n}>{offset}</span>
+                          <span
+                            class="delta"
+                            class:delta-pos={offset.startsWith('+')}
+                            class:delta-neg={offset.startsWith('-')}
+                            aria-label={(offset === 'Tie' ? 'Tied with ' : offset + ' vs. ') + ref.n}
+                          >{offset}</span>
                         {/if}
                       </div>
                       {#if cell.bar && cell.value != null}
@@ -318,7 +323,7 @@
   .desk-header { padding: clamp(12px, 2vw, 24px); border: 1px solid var(--line2); border-inline-start: 3px solid var(--accent); background: var(--panel2); }
   .desk-header > div:first-child { flex: 1 1 20rem; }
   .desk-header p,.view-heading p { margin-top: 4px; max-width: 76ch; }
-  .eyebrow { display: block; color: var(--accent); font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+  .eyebrow { display: block; color: var(--accent); font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
   .search-area { flex: 0 1 21rem; min-width: 0; max-width: 100%; position: relative; }
   .search-area :global(.df-direct-pop) { position: absolute; z-index: 5; inset: 100% 0 auto; box-shadow: 0 6px 0 var(--bg); }
   .search-area small { display: block; margin-top: 4px; }
@@ -356,7 +361,9 @@
   .reading { line-height: 1.3; }
   .reading.is-number { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
   .is-number > span:first-child { font-size: 1.1rem; }
-  .delta { font-size: .82rem; color: var(--muted); }
+  .delta { font-size: .86rem; color: var(--muted); }
+  .delta-pos { color: var(--good); }
+  .delta-neg { color: var(--bad); }
   .track { width: 100%; height: 5px; margin: 5px 0 1px; background: var(--line); }
   .track i { display: block; height: 100%; background: var(--accent); }
   .detail { display: block; margin-top: 3px; font-size: .9rem; }

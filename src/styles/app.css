@@ -561,9 +561,9 @@ textarea.input {
   display: grid;
   grid-template-columns: var(
     --board-cols,
-    44px minmax(120px, 1.2fr) 48px 54px 54px minmax(105px, 0.9fr) minmax(110px, 1.2fr) 68px
+    44px minmax(118px, 1fr) 58px 58px 50px minmax(96px, 0.9fr) minmax(96px, 1.2fr) 64px
   );
-  gap: var(--sp-2);
+  gap: 8px;
   align-items: center;
   min-width: 0;
   width: 100%;
@@ -638,6 +638,8 @@ textarea.input {
   color: var(--cost);
   font-size: var(--fs-md);
   white-space: nowrap;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .cost.pending {
   color: var(--muted);
@@ -647,7 +649,11 @@ textarea.input {
   font-size: var(--fs-lg);
   font-weight: 400;
   color: var(--good);
+  text-align: right;
   font-variant-numeric: tabular-nums;
+}
+.num-col-head {
+  text-align: right;
 }
 .mon-sub {
   display: flex;
@@ -1298,7 +1304,7 @@ summary {
 }
 
 .scouting {
-  padding: 0 var(--sp-4) var(--sp-4);
+  padding: 0 var(--sp-4) var(--sp-2);
   margin: auto;
   container: scout / inline-size;
 }
@@ -1309,6 +1315,15 @@ summary {
   flex-wrap: wrap;
   gap: var(--sp-2);
   margin: 0 0 var(--sp-2);
+}
+.scouting-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.scouting-grid.scouting-collapsed {
+  display: none;
 }
 .scouting-head h2,
 .scout-head h3 {
@@ -1372,9 +1387,9 @@ summary {
 .scout-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .25rem .45rem;
-  margin: .5rem 0 0;
-  padding: .4rem 0;
+  gap: .3rem .85rem;
+  margin: .4rem 0 0;
+  padding: .35rem 0;
   border-block: 1px solid var(--line);
 }
 .scout-stats .scout-budget-rate { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: .35rem; }
@@ -1559,11 +1574,24 @@ dialog::backdrop {
     overflow-x: hidden;
   }
   .draft-header {
-    padding: 8px 12px;
-    gap: var(--sp-2);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 6px 10px;
+    gap: 6px;
   }
   .metric {
-    flex: 1 1 100%;
+    flex: none;
+    padding: 5px 8px;
+  }
+  .draft-header:not(.in-draft) .metric:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+  .cost,
+  .score {
+    text-align: left;
+  }
+  .metric .sub {
+    font-size: 0.85em;
   }
   .layout {
     grid-template-columns: minmax(0, 1fr);
@@ -1701,10 +1729,11 @@ dialog::backdrop {
   background: var(--surface-note);
   border: 1px solid var(--line2);
   border-left: 3px solid var(--accent2);
-  padding: 6px 8px;
-  margin: 6px 0 8px;
+  padding: 8px 10px;
+  margin: 8px 0 10px;
   color: var(--text);
   font-size: var(--fs-sm);
+  line-height: 1.4;
 }
 .takeaway-box strong {
   color: var(--accent2);
@@ -1783,11 +1812,16 @@ dialog::backdrop {
   align-items: center;
 }
 .role-chip {
-  padding: 1px 4px;
+  padding: 1px 5px;
   font-size: var(--fs-xs);
+  line-height: 1.25;
   border: 1px solid var(--line2);
   background: var(--surface-info);
   color: var(--text);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .role-chip.flex {
   border-style: dashed;

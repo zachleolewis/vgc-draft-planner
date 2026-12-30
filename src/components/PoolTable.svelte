@@ -104,13 +104,13 @@
   const boardCols = $derived(
     [
       '44px',
-      'minmax(120px, 1.2fr)',
-      cols.cost && '48px',
-      cols.score && '54px',
-      cols.conf && '54px',
-      cols.types && 'minmax(105px, .9fr)',
-      cols.roles && 'minmax(110px, 1.2fr)',
-      cols.watch && '68px',
+      'minmax(118px, 1fr)',
+      cols.cost && '58px',
+      cols.score && '58px',
+      cols.conf && '50px',
+      cols.types && 'minmax(96px, .9fr)',
+      cols.roles && 'minmax(96px, 1.2fr)',
+      cols.watch && '64px',
     ]
       .filter(Boolean)
       .join(' ')
@@ -576,8 +576,8 @@
 >
   <div class="board-head" role="row">
     <span class="pokemon-column-heading" role="columnheader" aria-colspan="2">Pokémon</span>
-    {#if cols.cost}<span role="columnheader">Pts</span>{/if}
-    {#if cols.score}<span role="columnheader">Score</span>{/if}
+    {#if cols.cost}<span class="num-col-head" role="columnheader">Pts</span>{/if}
+    {#if cols.score}<span class="num-col-head" role="columnheader">Score</span>{/if}
     {#if cols.conf}<span role="columnheader">Conf.</span>{/if}
     {#if cols.types}<span role="columnheader">Types</span>{/if}
     {#if cols.roles}<span role="columnheader">Roles</span>{/if}
@@ -592,7 +592,8 @@
     {@const sc = store.scoreFor(r.id)}
     {@const profile = roleProfileOf(r)}
     {@const primChips = profile.filter(x => x.tier === 'primary').slice(0, 3)}
-    {@const flexCount = profile.filter(x => x.tier === 'secondary').length}
+    {@const flexRoles = profile.filter(x => x.tier === 'secondary')}
+    {@const flexCount = flexRoles.length}
     {@const sampleTitle = `Confidence ${r.cf || 'Unknown'} · Sample: ${r.sb || 'none'}${r.ws ? ` · Win n=${Number(r.ws).toLocaleString()}` : ''}`}
     <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
     <article
@@ -617,7 +618,7 @@
       <div class="mon-identity" role="cell">
         <div class="mon-name">{r.n}</div>
         <div class="mon-code">
-          {#if dex}<span class="national-dex" title="National Pokédex number">#{dex}</span> · {/if}{r.s}
+          {#if dex}<span class="national-dex" title="National Pokédex number">#{dex}</span>{#if r.n !== r.s} · {/if}{/if}{#if r.n !== r.s}{r.s}{/if}
           {#if isTaken}
             <span class="tag bad">Taken</span>
           {:else if !isLegal && !isPending}
@@ -662,7 +663,7 @@
                 <span class="role-chip" title="{roleLabel(x.role)} ({x.pct}%)">{roleLabel(x.role)}</span>
               {/each}
               {#if flexCount}
-                <span class="role-chip flex">+{flexCount} flex</span>
+                <span class="role-chip flex" title={flexRoles.map(x => `${roleLabel(x.role)} (${x.pct}%)`).join(', ')}>+{flexCount} flex</span>
               {/if}
             </div>
           {:else}

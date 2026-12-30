@@ -88,7 +88,7 @@
 .df-map-actions,
 .df-gesture {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.85rem;
 }
 .df-map-actions label,
 .df-check {
@@ -119,11 +119,11 @@
   right: -4px;
 }
 .df-legend {
-  gap: 11px;
+  gap: 12px;
   padding: 7px 9px;
   border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 0.74rem;
+  color: var(--text);
+  font-size: 0.84rem;
 }
 .df-legend span {
   white-space: nowrap;
@@ -131,17 +131,17 @@
 .df-legend i {
   display: inline-block;
   vertical-align: middle;
-  width: 16px;
-  margin-right: 4px;
-  border-top: 2px solid var(--control);
+  width: 18px;
+  margin-right: 5px;
+  border-top: 3px solid var(--control);
 }
 .df-legend i.df-legend-dash {
-  border-color: var(--muted);
+  border-color: var(--sel);
   border-top-style: dashed;
 }
 .df-legend i.df-legend-taken {
   border-color: var(--muted);
-  opacity: 0.55;
+  opacity: 0.9;
 }
 .df-map-controls {
   display: flex;
@@ -424,7 +424,7 @@
 }
 .df-priority-row p,
 .df-priority-row summary {
-  font-size: 0.78rem;
+  font-size: 0.86rem;
   line-height: 1.4;
   color: var(--muted);
   margin: 4px 0;
@@ -454,6 +454,15 @@
   border-top: 1px solid var(--line);
   margin-top: 5px;
   padding-top: 5px;
+  flex-wrap: nowrap;
+}
+.df-priority-actions .df-move-btn {
+  min-width: 30px;
+  padding: 3px 6px;
+  line-height: 1.1;
+}
+.df-priority-actions .df-remove-btn {
+  margin-inline-start: auto;
 }
 .df-priority-actions .btn,
 .df-choice-actions .btn {

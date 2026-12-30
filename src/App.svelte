@@ -590,7 +590,7 @@
   <span class="keycap">[ f ]</span> filters ·
   <span class="keycap">[ 0-9 ]</span> views ·
   <span class="keycap">[ ESC ]</span> clear selection ·
-  <span role="status">{store.draftSaveStatus === 'error' ? 'Draft not saved locally' : store.draftSaveStatus === 'saved' ? 'Draft saved locally' : 'Local draft storage'}</span> · catalog snapshot <span id="generatedSnapshot">{store.generated ?? ''}</span>
+  <span role="status">{store.draftSaveStatus === 'error' ? 'Draft not saved locally' : store.draftSaveStatus === 'saved' ? 'Draft saved locally' : 'Local draft storage'}</span> · catalog snapshot <span id="generatedSnapshot" title={store.generated ?? undefined}>{store.generated ? store.generated.slice(0, 10) : ''}</span>
 </footer>
 
 </div>

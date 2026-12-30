@@ -888,6 +888,8 @@ try {
         picks:[{pokemonId:row.id,species:row.s,cost:row.c,coachId:coaches[0].id,round:1}]};
     });
     const card = page.getByRole('article',{name:'Make-up Coach 1',exact:true});
+    const showCoaches = page.getByRole('button',{name:'Show coaches',exact:true});
+    if (await showCoaches.isVisible()) await showCoaches.click();
     await card.getByLabel('Roster for Make-up Coach 1',{exact:true}).click();
     await card.getByRole('button',{name:'Edit roster for Make-up Coach 1',exact:true}).click();
     const editor = page.getByRole('form',{name:'Edit current roster'});
@@ -987,6 +989,8 @@ try {
         completedAt:new Date().toISOString(),notes:'Keep my notes'};
     });
     const card=page.getByRole('article',{name:'First',exact:true});
+    const showCoaches=page.getByRole('button',{name:'Show coaches',exact:true});
+    if (await showCoaches.isVisible()) await showCoaches.click();
     await card.getByLabel('Roster for First',{exact:true}).click();
     await card.getByRole('button',{name:'Edit roster for First',exact:true}).click();
     const history=page.locator('#workspace-view');

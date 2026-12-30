@@ -353,33 +353,37 @@
     {#key row.id}
       <div class="detail-hero">
         <SpriteIcon {row} kind="detail" />
-        <div>
+        <div class="detail-hero-text">
           <div class="detail-title">{row.n}</div>
           <div class="muted detail-sub">
-            <span>{row.s} ·</span>
+            {#if row.n !== row.s}<span>{row.s} ·</span>{/if}
             {#if types.length}
               {#each types as t (t)}<TypeChip typeName={t} />{/each}
             {:else}
               <span>Unknown types</span>
             {/if}
           </div>
+          {#if store.requiredItemFor(row)}
+            <div class="hero-item-row">
+              <span class="muted">Item:</span> <ItemChip item={store.requiredItemFor(row)} />
+            </div>
+          {/if}
         </div>
       </div>
 
-      <div class="score-strip">
-        <div
-          class="score-stat hero"
-          title="Balanced score (0–100) uses the catalog role rating. Set-based roles inform teammates and Compare."
+      <div class="inspector-primary-wrap">
+        <button
+          id="draftSelected"
+          type="button"
+          class="btn primary inspector-draft-cta"
+          disabled={!canDraft}
+          onclick={handleDraftAction}
         >
-          <div class="k">Score</div>
-          <div class="v">{fmtNum(balancedScore)}</div>
-          <div class="sub">{row.c != null ? `${row.c} pts` : 'Unpriced'}</div>
-        </div>
-        <ScoutingPeers {row} bind:this={rolePeers} />
-      </div>
-
-      <div class="takeaway-box">
-        <strong>Takeaway:</strong> {takeaway}
+          {actionLabel}
+        </button>
+        {#if draftError}
+          <div class="error">{draftError}</div>
+        {/if}
       </div>
 
       <div class="inspector-actions">
@@ -400,6 +404,96 @@
       </div>
 
       {#if shortlistStatus}<p class="shortlist-status" role="status">{shortlistStatus}</p>{/if}
+
+      <div class="score-strip">
+        <div
+          class="score-stat hero"
+          title="Balanced score (0–100) uses the catalog role rating. Set-based roles inform teammates and Compare."
+        >
+          <div class="k">Score</div>
+          <div class="v">{fmtNum(balancedScore)}</div>
+          <div class="sub">{row.c != null ? `${row.c} pts` : 'Unpriced'}</div>
+        </div>
+        <ScoutingPeers {row} bind:this={rolePeers} />
+      </div>
+
+      <div class="takeaway-box">
+        <strong>Takeaway:</strong> {takeaway}
+      </div>
+
+      {#if !baseStats && !abilities.length && !learnset.length}
+        {#if !store.wikiDex}
+          <div class="muted" style="margin-top:6px">Loading Pokédex…</div>
+        {/if}
+      {:else}
+        <details class="evidence-panel" open>
+          <summary>Stats, speed &amp; abilities</summary>
+          {#if baseStats}
+            <div class="wiki-stats">
+              {#each baseStats as val, i (STAT_LABELS[i])}
+                {@const statPct = Math.min(100, Math.round((Number(val) / 180) * 100))}
+                <div class="bar-row">
+                  <span class="bar-label">{STAT_LABELS[i]}</span>
+                  <span class="meter-track">
+                    <span
+                      class="meter-fill"
+                      style:width="{statPct}%"
+                      style:background={baseStatColor(Number(val))}
+                    ></span>
+                  </span>
+                  <span class="bar-val">{val}</span>
+                </div>
+              {/each}
+              <div class="muted" style="margin-top:4px">
+                <PokemonSpeedSummary stats={baseStats} />
+              </div>
+            </div>
+          {/if}
+          {#if abilities.length}
+            <div class="abilities-row">
+              <span class="muted">Abilities:</span>
+              {#each abilities as ab (ab)}
+                <button
+                  type="button"
+                  class="btn small"
+                  data-wiki-kind="ability"
+                  data-wiki-key={ab}
+                  onclick={() => store.openWikiDialog('ability', ab)}
+                >
+                  {ab}
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </details>
+      {/if}
+
+      <TypingCoverage {row} wikiDex={store.wikiDex} {showRanked} />
+
+      <div class="detail-grid">
+        <div class="detail-cell" title={surplusTip}>
+          <div class="k">Value vs tier</div>
+          <div class="v">{surplusBadge}</div>
+        </div>
+        {#if publicProfile}
+        <div class="detail-cell" title={lm?.evidenceNote}>
+          <div class="k">Scoring evidence</div>
+          <div class="v">{balancedScore == null ? 'Unscored' : lm?.evidenceStatus ?? 'Observed'}</div>
+        </div>
+        {:else}
+        <div class="detail-cell">
+          <div class="k">{publicProfile ? 'Historical value evidence' : 'Ranked value evidence'}</div>
+          <div class="v">{valueStatus(row, store.computed)}</div>
+        </div>
+        <div class="detail-cell" title="Confidence reflects the archived ranked sample size and usage reliability">
+          <div class="k">{publicProfile ? 'Historical confidence' : 'Confidence'}</div>
+          <div class="v">
+            {confLabel} ({row.cf || 'Unknown'}){row.sb && row.sb !== 'none' ? ` · ${row.sb}` : ''}
+          </div>
+        </div>
+        {/if}
+        <PokemonUsageStats {row} />
+      </div>
 
       {#if evidenceUse}<p class="score-evidence-note muted">{evidenceUse}</p>{/if}
       {#if scoreBars.length}
@@ -451,39 +545,6 @@
         {/if}
       </section>
 
-      <div class="detail-grid">
-        <div class="detail-cell">
-          <div class="k">Points</div>
-          <div class="v">{row.c != null ? row.c : 'Unpriced'}</div>
-        </div>
-        <div class="detail-cell" title={surplusTip}>
-          <div class="k">Value vs tier</div>
-          <div class="v">{surplusBadge}</div>
-        </div>
-        {#if publicProfile}
-        <div class="detail-cell" title={lm?.evidenceNote}>
-          <div class="k">Scoring evidence</div>
-          <div class="v">{balancedScore == null ? 'Unscored' : lm?.evidenceStatus ?? 'Observed'}</div>
-        </div>
-        {:else}
-        <div class="detail-cell">
-          <div class="k">{publicProfile ? 'Historical value evidence' : 'Ranked value evidence'}</div>
-          <div class="v">{valueStatus(row, store.computed)}</div>
-        </div>
-        <div class="detail-cell" title="Confidence reflects the archived ranked sample size and usage reliability">
-          <div class="k">{publicProfile ? 'Historical confidence' : 'Confidence'}</div>
-          <div class="v">
-            {confLabel} ({row.cf || 'Unknown'}){row.sb && row.sb !== 'none' ? ` · ${row.sb}` : ''}
-          </div>
-        </div>
-        {/if}
-        <PokemonUsageStats {row} />
-        <div class="detail-cell">
-          <div class="k">Required item</div>
-          <div class="v"><ItemChip item={store.requiredItemFor(row)} /></div>
-        </div>
-      </div>
-
       {#if exactSet && sampled}
         <details class="evidence-panel" data-in-game-set>
           <summary>In-game set sample · {sampled.generated}{sampled.held ? ' (last good)' : ''}</summary>
@@ -496,75 +557,23 @@
           </dl>
         </details>
       {/if}
-      <TypingCoverage {row} wikiDex={store.wikiDex} {showRanked} />
 
-      {#if row.patch}
-        <p class="note"><strong>Patch:</strong> {row.patch}</p>
-      {/if}
-
-      {#if !baseStats && !abilities.length && !learnset.length}
-        {#if !store.wikiDex}
-          <div class="muted" style="margin-top:6px">Loading Pokédex…</div>
-        {/if}
-      {:else}
-        <details class="evidence-panel" open>
-          <summary>Stats, speed &amp; abilities</summary>
-          {#if baseStats}
-            <div class="wiki-stats">
-              {#each baseStats as val, i (STAT_LABELS[i])}
-                {@const statPct = Math.min(100, Math.round((Number(val) / 180) * 100))}
-                <div class="bar-row">
-                  <span class="bar-label">{STAT_LABELS[i]}</span>
-                  <span class="meter-track">
-                    <span
-                      class="meter-fill"
-                      style:width="{statPct}%"
-                      style:background={baseStatColor(Number(val))}
-                    ></span>
-                  </span>
-                  <span class="bar-val">{val}</span>
-                </div>
-              {/each}
-              <div class="muted" style="margin-top:4px">
-                <PokemonSpeedSummary stats={baseStats} />
-              </div>
-            </div>
-          {/if}
-          {#if abilities.length}
-            <div class="abilities-row">
-              <span class="muted">Abilities:</span>
-              {#each abilities as ab (ab)}
-                <button
-                  type="button"
-                  class="btn small"
-                  data-wiki-kind="ability"
-                  data-wiki-key={ab}
-                  onclick={() => store.openWikiDialog('ability', ab)}
-                >
-                  {ab}
-                </button>
-              {/each}
-            </div>
+      {#if learnset.length}
+        <details class="evidence-panel inspector-learnset">
+          <summary>Full learnset ({learnset.length} moves)</summary>
+          <input
+            id="learnsetFilterInput"
+            class="input"
+            bind:value={learnsetFilter}
+            placeholder="Filter {row.n} moves."
+            aria-label="Filter {row.n} learnset moves"
+          />
+          {#if filteredLearnset.length}
+            <LearnsetRows moves={filteredLearnset} onMove={move => store.openWikiDialog('move', move.n)} />
+          {:else}
+            <p class="muted">No matching moves.</p>
           {/if}
         </details>
-
-        {#if learnset.length}
-          <details class="evidence-panel inspector-learnset">
-            <summary>Full learnset ({learnset.length} moves)</summary>
-            <input
-              id="learnsetFilterInput"
-              class="input"
-              bind:value={learnsetFilter}
-              placeholder="Filter {row.n} moves."
-              aria-label="Filter {row.n} learnset moves"
-            />
-            {#if filteredLearnset.length}
-              <LearnsetRows moves={filteredLearnset} onMove={move => store.openWikiDialog('move', move.n)} />
-            {:else}
-              <p class="muted">No matching moves.</p>
-            {/if}
-          </details>
-        {/if}
       {/if}
 
       {#if !row._evLoaded && !isOfflineBundle}
@@ -874,6 +883,9 @@
       </details>
       {/if}
 
+      {#if row.patch}
+        <p class="note"><strong>Patch:</strong> {row.patch}</p>
+      {/if}
       {#each row.ec?.abilityForms ?? [] as form (form.name)}
         <p class="note">
           {form.ability} shares this slot and price
@@ -883,19 +895,6 @@
         </p>
       {/each}
       <p class="note">{row.note || 'No additional data note.'}</p>
-      <button
-        id="draftSelected"
-        type="button"
-        class="btn primary"
-        style="width:100%;margin-top:10px"
-        disabled={!canDraft}
-        onclick={handleDraftAction}
-      >
-        {actionLabel}
-      </button>
-      {#if draftError}
-        <div class="error">{draftError}</div>
-      {/if}
     {/key}
   {/if}
 </div>
@@ -916,6 +915,10 @@
   .role-evidence.observed { color: var(--sel); }
   .source-evidence-row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; padding-block: 2px; }
   .source-evidence-row > :last-child { text-align: right; }
+  .detail-hero-text { min-width: 0; }
+  .hero-item-row { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-size: var(--fs-xs); }
+  .inspector-primary-wrap { margin: 8px 0 6px; }
+  .inspector-draft-cta { width: 100%; }
   .detail-sub {
     display: flex;
     align-items: center;
@@ -926,7 +929,7 @@
     display: flex;
     gap: 6px;
     flex-wrap: wrap;
-    margin: 6px 0;
+    margin: 0 0 8px;
   }
   .abilities-row {
     margin-top: 6px;

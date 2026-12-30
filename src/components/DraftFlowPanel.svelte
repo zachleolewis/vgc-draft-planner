@@ -414,10 +414,10 @@
               {/if}
               {#if view!=='live'}
                 <div class="df-priority-actions">
-                  <button type="button" class="btn small" disabled={i===0} data-df-move={option.id+'-up'} aria-label={'Move '+label(option)+' up from '+order} onclick={()=>move(i,-1)}>Up</button>
-                  <button type="button" class="btn small" disabled={i===current.options.length-1} data-df-move={option.id+'-down'} aria-label={'Move '+label(option)+' down from '+order} onclick={()=>move(i,1)}>Down</button>
+                  <button type="button" class="btn small df-move-btn" disabled={i===0} data-df-move={option.id+'-up'} aria-label={'Move '+label(option)+' up from '+order} title="Move up" onclick={()=>move(i,-1)}>↑</button>
+                  <button type="button" class="btn small df-move-btn" disabled={i===current.options.length-1} data-df-move={option.id+'-down'} aria-label={'Move '+label(option)+' down from '+order} title="Move down" onclick={()=>move(i,1)}>↓</button>
                   {#if option.kind==='filter'}<button type="button" class="btn small" onclick={()=>editFilter(option)}>Edit filter</button>{/if}
-                  <button type="button" class="btn small" aria-label={'Remove '+label(option)+' from '+order} onclick={()=>{save(current.options.filter(o=>o.id!==option.id));notice='Removed '+label(option)+'.';}}>Remove</button>
+                  <button type="button" class="btn small df-remove-btn" aria-label={'Remove '+label(option)+' from '+order} onclick={()=>{save(current.options.filter(o=>o.id!==option.id));notice='Removed '+label(option)+'.';}}>Remove</button>
                 </div>
               {/if}
             </li>
