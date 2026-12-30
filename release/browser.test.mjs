@@ -554,6 +554,15 @@ try {
     assert.ok(await setup.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Setup fits its dialog');
     await setup.getByRole('button', { name: 'Close', exact: true }).click();
     const search = page.locator('#search');
+    const followMeForms = ['Clefable', 'Clefable-Mega', 'Indeedee-F', 'Maushold'];
+    for (const query of ['move: Foll', 'move: Follow Me']) {
+      await search.fill(query);
+      await page.getByRole('button', { name: 'Remove ' + query, exact: true }).waitFor();
+      const forms = await page.locator('#board [data-select]').evaluateAll(
+        rows => rows.map(row => row.getAttribute('data-select')).sort()
+      );
+      assert.deepEqual(forms, followMeForms, query);
+    }
     await search.fill('move:Role Play, move:Fake Out');
     await page.locator('#board [data-select="Meowstic-M-Mega"]').waitFor();
     assert.equal(await page.locator('#board [data-select="Sableye"]').count(), 0);
